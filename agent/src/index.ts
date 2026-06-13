@@ -22,7 +22,7 @@ import { validateConfig, config } from "./config.js";
 import { SignalFusionEngine } from "./signal-fusion/index.js";
 import { DebateEngine } from "./debate-engine/index.js";
 import { executeCommitRevealCycle } from "./commit-reveal/index.js";
-import { isAgentPaused } from "./contracts/index.js";
+import { isAgentPaused, getOnChainWeights } from "./contracts/index.js";
 import type { NexusCycleResult, FusedSignal, DebateResult, MevStressStatus } from "./types/index.js";
 import { randomUUID } from "node:crypto";
 
@@ -38,6 +38,25 @@ async function runCycle(): Promise<NexusCycleResult> {
   console.log(`\n${"=".repeat(60)}`);
   console.log(`[NEXUS] Cycle ${cycleId.slice(0, 8)} starting at ${new Date().toISOString()}`);
   console.log("=".repeat(60));
+
+  // --- PHASE 0: Load evolved signal weights from the on-chain NexusWeightOracle ---
+  // Falls back to in-memory defaults when the oracle is not deployed/initialized.
+  try {
+    const onChainWeights = await getOnChainWeights(config.agent.agentId());
+    if (onChainWeights) {
+      signalEngine.setWeightsFromOnChain(
+        onChainWeights.alloraBps,
+        onChainWeights.nansenBps,
+        onChainWeights.elfaBps
+      );
+      console.log(
+        `[NEXUS] Loaded on-chain weights: allora=${onChainWeights.alloraBps} ` +
+        `nansen=${onChainWeights.nansenBps} elfa=${onChainWeights.elfaBps} bps`
+      );
+    }
+  } catch (error) {
+    console.warn("[NEXUS] Could not load on-chain weights, using defaults:", (error as Error).message);
+  }
 
   // --- PHASE 1: Signal Fusion ---
   let fusedSignal: FusedSignal;

@@ -65,6 +65,12 @@ export const config = {
     },
   },
 
+  // Active network selection. NETWORK=mainnet routes DEX execution to Mantle mainnet
+  // venues; anything else (default) targets Mantle Sepolia. This keeps the chain object,
+  // RPC, registries and DEX router/token addresses consistent end-to-end (fixes the
+  // "mainnet router addresses while sending Sepolia txs" split-brain).
+  network: optionalEnv("NETWORK", "sepolia").toLowerCase() === "mainnet" ? "mainnet" : "sepolia",
+
   // Mantle Networks
   mantle: {
     sepolia: {
@@ -75,7 +81,7 @@ export const config = {
     },
     mainnet: {
       chainId: 5000,
-      rpcUrl: "https://rpc.mantle.xyz",
+      rpcUrl: () => optionalEnv("MANTLE_RPC_URL", "https://rpc.mantle.xyz"),
       identityRegistry: "0x8004A169FB4a3325136EB29fA0ceB6D2e539a432" as `0x${string}`,
       reputationRegistry: "0x8004BAa17C55a88189AE136b182e5fdA19dE9b63" as `0x${string}`,
     },
@@ -134,13 +140,33 @@ Respond ONLY with valid JSON in this exact format (no markdown, no extra text):
 {"conviction": <0-100>, "direction": "<BULLISH|BEARISH|NEUTRAL>", "reasoning": "<max 100 words>"}`,
   },
 
-  // DEX Configuration (Mantle Mainnet)
+  // DEX Configuration. Mainnet venues are the canonical Mantle addresses; Sepolia has no
+  // canonical Agni/Merchant Moe deployment, so those must be supplied via *_SEPOLIA env
+  // overrides before Phase-1 testnet swaps. Token decimals are pinned so PnL math is exact.
   dex: {
-    agniSwapRouter: "0x319B69888b0d11cEC22caA5034e25FfFBDc88421" as `0x${string}`,
-    merchantMoeLbRouter: "0x013e138EF6008ae5FDFDE29700e3f2Bc61d21E3a" as `0x${string}`,
-    fluxionV3Router: "0x5628a59dF0ECAC3f3171f877A94bEb26BA6DFAa0" as `0x${string}`,
-    wmnt: "0x78c1b0C915c4FAA5FffA6CAbf0219DA63d7f4cb8" as `0x${string}`,
-    usdt0: "0x779Ded0c9e1022225f8E0630b35a9b54bE713736" as `0x${string}`,
+    agniSwapRouter: (
+      process.env.NETWORK?.toLowerCase() === "mainnet"
+        ? "0x319B69888b0d11cEC22caA5034e25FfFBDc88421"
+        : optionalEnv("AGNI_SWAP_ROUTER_SEPOLIA", "0x319B69888b0d11cEC22caA5034e25FfFBDc88421")
+    ) as `0x${string}`,
+    merchantMoeLbRouter: (
+      process.env.NETWORK?.toLowerCase() === "mainnet"
+        ? "0x013e138EF6008ae5FDFDE29700e3f2Bc61d21E3a"
+        : optionalEnv("MERCHANT_MOE_ROUTER_SEPOLIA", "0x013e138EF6008ae5FDFDE29700e3f2Bc61d21E3a")
+    ) as `0x${string}`,
+    wmnt: (
+      process.env.NETWORK?.toLowerCase() === "mainnet"
+        ? "0x78c1b0C915c4FAA5FffA6CAbf0219DA63d7f4cb8"
+        : optionalEnv("WMNT_SEPOLIA", "0x78c1b0C915c4FAA5FffA6CAbf0219DA63d7f4cb8")
+    ) as `0x${string}`,
+    usdt0: (
+      process.env.NETWORK?.toLowerCase() === "mainnet"
+        ? "0x779Ded0c9e1022225f8E0630b35a9b54bE713736"
+        : optionalEnv("USDT0_SEPOLIA", "0x779Ded0c9e1022225f8E0630b35a9b54bE713736")
+    ) as `0x${string}`,
+    // Decimals for decimals-normalized PnL (WMNT 18, USDT0 6 on Mantle).
+    wmntDecimals: 18,
+    usdt0Decimals: 6,
     gasMultiplier: 3,
     gasMinimum: 300_000n,
   },

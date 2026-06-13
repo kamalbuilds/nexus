@@ -25,7 +25,7 @@ import {
 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { config } from "../config.js";
-import { getPublicClient, getAgentWalletClient, mantleSepolia } from "../contracts/index.js";
+import { getPublicClient, getAgentWalletClient, activeChain } from "../contracts/index.js";
 import type { SwapParams, SwapResult } from "../types/index.js";
 
 // Agni SwapRouter ABI — UniswapV3 ISwapRouter (Agni is a UniswapV3 fork on Mantle)
@@ -106,7 +106,7 @@ async function ensureApproval(
 
   const approveTx = await walletClient.writeContract({
     account,
-    chain: mantleSepolia,
+    chain: activeChain,
     address: tokenAddress,
     abi: ERC20_ABI,
     functionName: "approve",
@@ -225,7 +225,7 @@ async function executeAgniSwap(params: SwapParams): Promise<SwapResult> {
 
   const txHash = await walletClient.writeContract({
     account,
-    chain: mantleSepolia,
+    chain: activeChain,
     address: config.dex.agniSwapRouter as Address,
     abi: AGNI_ROUTER_ABI,
     functionName: "exactInputSingle",
@@ -310,7 +310,7 @@ async function executeMerchantMoeSwap(params: SwapParams): Promise<SwapResult> {
 
   const txHash = await walletClient.writeContract({
     account,
-    chain: mantleSepolia,
+    chain: activeChain,
     address: routerAddress,
     abi: MERCHANT_MOE_ROUTER_ABI,
     functionName: "swapExactTokensForTokens",
@@ -409,14 +409,28 @@ export function usdToTokenAmount(
 }
 
 /**
- * Compute realized PnL in basis points from swap result.
- * pnlBps = ((amountOut / amountIn) - 1) * 10000
- * For simplicity, uses the token ratio (pre-fee pricing assumed captured in amountOut).
+ * Compute realized PnL in basis points from a round-trip entry/exit, decimals-normalized.
+ *
+ * PnL is only meaningful across a CLOSED position: enter (USD spent) then exit (USD
+ * received). Comparing the raw token amounts of a single cross-decimal leg (e.g. 18-dec
+ * WMNT in vs 6-dec USDT0 out) produces a ~-99,999,999 bps garbage number; that is exactly
+ * the bug this replaces.
+ *
+ * @param entryValueUsd USD value committed when the position opened
+ * @param exitValueUsd  USD value realized when the position closed
+ * @returns pnlBps = (exitValueUsd - entryValueUsd) / entryValueUsd * 10000
  */
-export function computePnlBps(amountIn: bigint, amountOut: bigint): number {
-  if (amountIn === 0n) return 0;
-  const ratio = Number(amountOut) / Number(amountIn);
-  return Math.round((ratio - 1) * 10_000);
+export function computePnlBps(entryValueUsd: number, exitValueUsd: number): number {
+  if (!(entryValueUsd > 0) || !Number.isFinite(exitValueUsd)) return 0;
+  return Math.round(((exitValueUsd - entryValueUsd) / entryValueUsd) * 10_000);
+}
+
+/**
+ * Convert a raw on-chain token amount to a USD value using its decimals and unit price.
+ * Used to normalize entry/exit legs to comparable USD before computing PnL.
+ */
+export function tokenAmountToUsd(amount: bigint, decimals: number, priceUsd: number): number {
+  return Number(formatUnits(amount, decimals)) * priceUsd;
 }
 
 // Re-export formatUnits for convenience
