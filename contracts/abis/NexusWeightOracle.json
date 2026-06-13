@@ -1,0 +1,338 @@
+[
+  {
+    "type": "function",
+    "name": "getSuccessRate",
+    "inputs": [
+      {
+        "name": "agentId",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint32",
+        "internalType": "uint32"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "getTradeAccuracy",
+    "inputs": [
+      {
+        "name": "agentId",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "tradeId",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "tuple",
+        "internalType": "struct NexusWeightOracle.SignalAccuracy",
+        "components": [
+          {
+            "name": "alloraCorrect",
+            "type": "bool",
+            "internalType": "bool"
+          },
+          {
+            "name": "nansenCorrect",
+            "type": "bool",
+            "internalType": "bool"
+          },
+          {
+            "name": "elfaCorrect",
+            "type": "bool",
+            "internalType": "bool"
+          },
+          {
+            "name": "realizedPnlBps",
+            "type": "int128",
+            "internalType": "int128"
+          }
+        ]
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "getWeights",
+    "inputs": [
+      {
+        "name": "agentId",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "tuple",
+        "internalType": "struct NexusWeightOracle.SignalWeights",
+        "components": [
+          {
+            "name": "alloraWeight",
+            "type": "uint32",
+            "internalType": "uint32"
+          },
+          {
+            "name": "nansenWeight",
+            "type": "uint32",
+            "internalType": "uint32"
+          },
+          {
+            "name": "elfaWeight",
+            "type": "uint32",
+            "internalType": "uint32"
+          },
+          {
+            "name": "lastUpdateTime",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "totalTrades",
+            "type": "uint64",
+            "internalType": "uint64"
+          },
+          {
+            "name": "successfulTrades",
+            "type": "uint64",
+            "internalType": "uint64"
+          }
+        ]
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "initializeWeights",
+    "inputs": [
+      {
+        "name": "agentId",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "recordTradeOutcome",
+    "inputs": [
+      {
+        "name": "agentId",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "tradeId",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      },
+      {
+        "name": "alloraCorrect",
+        "type": "bool",
+        "internalType": "bool"
+      },
+      {
+        "name": "nansenCorrect",
+        "type": "bool",
+        "internalType": "bool"
+      },
+      {
+        "name": "elfaCorrect",
+        "type": "bool",
+        "internalType": "bool"
+      },
+      {
+        "name": "realizedPnlBps",
+        "type": "int128",
+        "internalType": "int128"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "tradeAccuracy",
+    "inputs": [
+      {
+        "name": "agentId",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "tradeId",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "alloraCorrect",
+        "type": "bool",
+        "internalType": "bool"
+      },
+      {
+        "name": "nansenCorrect",
+        "type": "bool",
+        "internalType": "bool"
+      },
+      {
+        "name": "elfaCorrect",
+        "type": "bool",
+        "internalType": "bool"
+      },
+      {
+        "name": "realizedPnlBps",
+        "type": "int128",
+        "internalType": "int128"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "weights",
+    "inputs": [
+      {
+        "name": "agentId",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "alloraWeight",
+        "type": "uint32",
+        "internalType": "uint32"
+      },
+      {
+        "name": "nansenWeight",
+        "type": "uint32",
+        "internalType": "uint32"
+      },
+      {
+        "name": "elfaWeight",
+        "type": "uint32",
+        "internalType": "uint32"
+      },
+      {
+        "name": "lastUpdateTime",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "totalTrades",
+        "type": "uint64",
+        "internalType": "uint64"
+      },
+      {
+        "name": "successfulTrades",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "event",
+    "name": "TradeAccuracyRecorded",
+    "inputs": [
+      {
+        "name": "agentId",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      },
+      {
+        "name": "tradeId",
+        "type": "bytes32",
+        "indexed": true,
+        "internalType": "bytes32"
+      },
+      {
+        "name": "alloraCorrect",
+        "type": "bool",
+        "indexed": false,
+        "internalType": "bool"
+      },
+      {
+        "name": "nansenCorrect",
+        "type": "bool",
+        "indexed": false,
+        "internalType": "bool"
+      },
+      {
+        "name": "elfaCorrect",
+        "type": "bool",
+        "indexed": false,
+        "internalType": "bool"
+      },
+      {
+        "name": "realizedPnlBps",
+        "type": "int128",
+        "indexed": false,
+        "internalType": "int128"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "WeightsUpdated",
+    "inputs": [
+      {
+        "name": "agentId",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      },
+      {
+        "name": "alloraWeight",
+        "type": "uint32",
+        "indexed": false,
+        "internalType": "uint32"
+      },
+      {
+        "name": "nansenWeight",
+        "type": "uint32",
+        "indexed": false,
+        "internalType": "uint32"
+      },
+      {
+        "name": "elfaWeight",
+        "type": "uint32",
+        "indexed": false,
+        "internalType": "uint32"
+      },
+      {
+        "name": "totalTrades",
+        "type": "uint64",
+        "indexed": false,
+        "internalType": "uint64"
+      },
+      {
+        "name": "successfulTrades",
+        "type": "uint64",
+        "indexed": false,
+        "internalType": "uint64"
+      }
+    ],
+    "anonymous": false
+  }
+]

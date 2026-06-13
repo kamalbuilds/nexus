@@ -57,7 +57,7 @@ track-1-nexus/
 ### 1. Clone and Install
 
 ```bash
-cd /Users/kamal/Desktop/mantle/track-1-nexus
+cd track-1-nexus
 
 # Install all workspaces
 npm install -ws

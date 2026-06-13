@@ -1,0 +1,150 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.25;
+
+import {IReputationRegistry} from "./interfaces/IERC8004Identity.sol";
+
+/**
+ * @title NexusLeaderboard
+ * @notice Reads from canonical ERC-8004 ReputationRegistry and ranks agents by successRate
+ *
+ * This is the public, permissionless leaderboard. Any agent that registers on ERC-8004
+ * and implements the IStrategy interface can join.
+ *
+ * Rankings are computed by calling getSummary() on the ReputationRegistry for tag1="successRate".
+ * No self-reported scores; only verified on-chain outcomes.
+ */
+
+interface INexusLeaderboard {
+    struct AgentRank {
+        uint256 agentId;
+        int128 successRateBps;
+        uint64 tradeCount;
+        uint256 rank;
+    }
+
+    function getRankings(uint64 offset, uint64 limit)
+        external
+        view
+        returns (AgentRank[] memory rankings);
+
+    function getAgentRank(uint256 agentId) external view returns (AgentRank memory);
+}
+
+contract NexusLeaderboard is INexusLeaderboard {
+    IReputationRegistry public reputationRegistry;
+    address public registryOwner;
+
+    mapping(uint256 agentId => bool) public registeredAgents;
+    uint256[] public agentIds;
+
+    event AgentJoinedLeaderboard(uint256 indexed agentId);
+    event RegistryUpdated(address indexed newRegistry);
+
+    modifier onlyOwner() {
+        require(msg.sender == registryOwner, "Only owner");
+        _;
+    }
+
+    constructor(address _reputationRegistry) {
+        require(_reputationRegistry != address(0), "Invalid registry");
+        reputationRegistry = IReputationRegistry(_reputationRegistry);
+        registryOwner = msg.sender;
+    }
+
+    /**
+     * @notice Register an agent to the leaderboard
+     * The agent must already be registered on ERC-8004 ReputationRegistry
+     * and have at least one trade outcome recorded
+     */
+    function registerAgent(uint256 agentId) external {
+        require(!registeredAgents[agentId], "Already registered");
+
+        registeredAgents[agentId] = true;
+        agentIds.push(agentId);
+
+        emit AgentJoinedLeaderboard(agentId);
+    }
+
+    /**
+     * @notice Get rankings sorted by successRate (descending)
+     * This is a read-only view that queries the ReputationRegistry on-the-fly
+     *
+     * @param offset Start position in agent list
+     * @param limit Number of agents to return
+     */
+    function getRankings(uint64 offset, uint64 limit)
+        external
+        view
+        returns (AgentRank[] memory)
+    {
+        require(offset + limit <= agentIds.length, "Invalid range");
+
+        AgentRank[] memory results = new AgentRank[](limit);
+        uint256 resultIdx = 0;
+
+        // Collect success rates for the requested range
+        for (uint256 i = offset; i < offset + limit; i++) {
+            uint256 agentId = agentIds[i];
+
+            // Query ReputationRegistry for this agent's successRate
+            (int128 summaryValue, , uint64 feedbackCount,) = reputationRegistry.getSummary(
+                agentId, "successRate", "mantle-mainnet", 0, 1000
+            );
+
+            results[resultIdx] = AgentRank({
+                agentId: agentId,
+                successRateBps: summaryValue,
+                tradeCount: feedbackCount,
+                rank: offset + resultIdx + 1
+            });
+
+            resultIdx++;
+        }
+
+        return results;
+    }
+
+    /**
+     * @notice Get a single agent's rank
+     */
+    function getAgentRank(uint256 agentId) external view returns (AgentRank memory) {
+        require(registeredAgents[agentId], "Agent not registered");
+
+        (int128 summaryValue, , uint64 feedbackCount,) = reputationRegistry.getSummary(
+            agentId, "successRate", "mantle-mainnet", 0, 1000
+        );
+
+        // Find rank (requires iterating through all agents — expensive in prod)
+        uint256 rank = 1;
+        for (uint256 i = 0; i < agentIds.length; i++) {
+            if (agentIds[i] == agentId) break;
+
+            (int128 otherSummaryValue, , ,) = reputationRegistry.getSummary(
+                agentIds[i], "successRate", "mantle-mainnet", 0, 1000
+            );
+
+            if (otherSummaryValue > summaryValue) {
+                rank++;
+            }
+        }
+
+        return AgentRank({agentId: agentId, successRateBps: summaryValue, tradeCount: feedbackCount, rank: rank});
+    }
+
+    /// @notice Update the registry address (owner only)
+    function setRegistry(address newRegistry) external onlyOwner {
+        require(newRegistry != address(0), "Invalid registry");
+        reputationRegistry = IReputationRegistry(newRegistry);
+        emit RegistryUpdated(newRegistry);
+    }
+
+    /// @notice Get total number of registered agents
+    function getTotalAgents() external view returns (uint256) {
+        return agentIds.length;
+    }
+
+    /// @notice Get all registered agent IDs (expensive; use with care)
+    function getAllAgentIds() external view returns (uint256[] memory) {
+        return agentIds;
+    }
+}

@@ -1,0 +1,25 @@
+[profile.default]
+src = 'src'
+out = 'out'
+libs = ['lib']
+test = 'test'
+script = 'script'
+solc = '0.8.25'
+via_ir = true
+optimizer = true
+optimizer_runs = 200
+remappings = [
+    '@openzeppelin/contracts=lib/openzeppelin-contracts/contracts',
+]
+
+[profile.default.dependencies]
+openzeppelin-contracts = { version = '5.0.0' }
+
+# Fork testing configuration
+[fork-url]
+mantle_mainnet = 'https://rpc.mantle.xyz'
+mantle_sepolia = 'https://rpc.sepolia.mantle.xyz'
+
+[etherscan]
+mantle = { key = '', url = 'https://explorer.mantle.xyz/api' }
+mantle_sepolia = { key = '', url = 'https://sepolia.mantlescan.xyz/api' }
