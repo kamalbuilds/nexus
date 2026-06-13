@@ -6,7 +6,7 @@
  *   - Merchant Moe LB Router (0x013e138EF6008ae5FDFDE29700e3f2Bc61d21E3a) for MNT/USDT
  *
  * Gas fix from ElfaQuant research:
- *   Fluxion QuoterV2 underestimates gas by ~40k due to transferFrom callback.
+ *   The Mantle DEX QuoterV2 underestimates gas by ~40k due to the transferFrom callback.
  *   Always use: max(quotedGas * 3, 300_000)
  *
  * Token addresses (Mantle Mainnet):
@@ -50,6 +50,49 @@ const MERCHANT_MOE_ROUTER_ABI = parseAbi([
   "function swapExactTokensForTokens(uint256 amountIn, uint256 amountOutMin, tuple(uint256[] pairBinSteps, uint8[] versions, address[] tokenPath) calldata path, address to, uint256 deadline) external returns (uint256 amountOut)",
   "function getSwapOut(address lbPair, uint128 amountIn, bool swapForY) external view returns (uint128 amountInLeft, uint128 amountOut, uint256 fee)",
 ]);
+
+// NexusRouter routing-oracle ABI — routeSwap emits an on-chain SwapRouted event so the
+// agent's venue choice for each trade is independently auditable on Mantlescan.
+const NEXUS_ROUTER_ABI = parseAbi([
+  "function routeSwap(address tokenIn, address tokenOut, uint256 amountIn) external returns (string venue, address venueRouter, uint256 estimatedGas)",
+]);
+
+const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
+
+/**
+ * Emit an on-chain SwapRouted record via NexusRouter before executing a swap, so the venue
+ * decision is provable on Mantlescan (this is what the /proof explorer surfaces). No-op when
+ * NexusRouter is not configured. Non-fatal: a routing-log failure must not block the swap.
+ */
+async function routeSwapOnChain(
+  tokenIn: Address,
+  tokenOut: Address,
+  amountIn: bigint
+): Promise<void> {
+  const routerAddr = config.contracts.nexusRouter;
+  if (!routerAddr || routerAddr.toLowerCase() === ZERO_ADDRESS) return;
+
+  try {
+    const walletClient = getAgentWalletClient();
+    const publicClient = getPublicClient();
+    const account = privateKeyToAccount(config.wallets.agentPrivateKey());
+    const hash = await walletClient.writeContract({
+      account,
+      chain: activeChain,
+      address: routerAddr as Address,
+      abi: NEXUS_ROUTER_ABI,
+      functionName: "routeSwap",
+      args: [tokenIn, tokenOut, amountIn],
+    });
+    await publicClient.waitForTransactionReceipt({ hash });
+    console.log(`[DEX/NexusRouter] SwapRouted recorded on-chain: ${hash}`);
+  } catch (err) {
+    console.warn(
+      "[DEX/NexusRouter] routeSwap log failed (non-fatal):",
+      (err as Error).message
+    );
+  }
+}
 
 /**
  * Select the best DEX router for a given token pair.
@@ -354,6 +397,10 @@ export async function executeSwap(params: SwapParams): Promise<SwapResult> {
   const router = selectRouter(params.tokenIn, params.tokenOut);
 
   console.log(`[DEX] Routing ${params.tokenIn} -> ${params.tokenOut} via ${router}`);
+
+  // Record the venue decision on-chain (NexusRouter.SwapRouted) so the /proof explorer can
+  // independently verify how this trade was routed. No-op when NexusRouter is undeployed.
+  await routeSwapOnChain(params.tokenIn, params.tokenOut, params.amountIn);
 
   if (router === "merchant-moe") {
     return executeMerchantMoeSwap(params);
