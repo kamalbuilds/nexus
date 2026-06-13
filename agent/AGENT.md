@@ -126,7 +126,7 @@ Each cycle (default 5 minutes):
 
 ## Gas Policy
 
-From ElfaQuant research: Fluxion QuoterV2 underestimates gas by ~40k due to transferFrom callback.
+From ElfaQuant research: the Mantle DEX QuoterV2 underestimates gas by ~40k due to the transferFrom callback.
 
 Applied automatically: `gasLimit = max(quotedGas * 3, 300_000)`
 

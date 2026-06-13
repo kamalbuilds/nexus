@@ -21,12 +21,12 @@ Signal Sources (Allora + Nansen + Elfa + Silicon DNA MEV circuit breaker)
         ↓
    Mantle Blockchain (commit-reveal decision log, risk policy validation)
         ↓
-   DEX Execution (Fluxion V3 + Agni swap routers)
+   DEX Execution (Agni V3 + Merchant Moe routers, on-chain SwapRouted audit log)
         ↓
    Outcome Scoring (ERC-8004 giveFeedback with realized PnL)
 ```
 
-See `prd/track-1-ai-trading.md` for the full PRD including judge alignment, competitor teardown, and technical specifications.
+See `HANDOFF.md` for the module-by-module status and the deploy/run checklist.
 
 ## Quick Start
 
@@ -87,7 +87,7 @@ npm run dev
 | Contract | Purpose |
 |----------|---------|
 | `NexusDecisionLog.sol` | Commit-reveal event log proving pre-outcome decision |
-| `NexusRouter.sol` | DEX abstraction (Fluxion V3 + Agni swap routes) |
+| `NexusRouter.sol` | On-chain routing oracle: resolves venue (Agni V3 / Merchant Moe) per pair and emits a SwapRouted audit event the agent calls before each swap |
 | `RiskRouter.sol` | Per-agent policy enforcement (max position, drawdown, conviction) |
 | `NexusWeightOracle.sol` | On-chain storage of signal oracle weights + update logic |
 | `NexusLeaderboard.sol` | Reads ERC-8004 ReputationRegistry, ranks agents by successRate |
@@ -130,9 +130,9 @@ cd web && npm test
 
 ## Demo
 
-See `prd/track-1-ai-trading.md` Section 10 for the 5-minute live-stream demo script showing:
+The 5-minute live-stream demo flow:
 
-1. Commitment anchored on-chain 8 minutes before execution
+1. Commitment anchored on-chain before execution
 2. Real-time debate transcript (Bull + Bear + Referee)
 3. Swap execution on Mantle with full gas accounting
 4. Proof explorer resolving commitHash to full decision provenance
@@ -154,7 +154,7 @@ This project builds on permissively-licensed open-source work:
 - **Stephen-Kimoi/ai-trading-agent-template** (MIT) — RiskRouter, EIP-712 TradeIntent
 - **chainstacklabs/web3-ai-trading-agent** (Apache-2.0) — GAN backtesting pipeline
 - **erc-8004/erc-8004-contracts** (MIT) — ERC-8004 interfaces and reference implementations
-- **noboru59631/elfaquant** (MIT) — Fluxion V3 gas constants, WMNT/USDT addresses
+- **noboru59631/elfaquant** (MIT) — Mantle DEX gas-safety constants, WMNT/USDT addresses
 
 See `ATTRIBUTION.md` for full details with commit hashes.
 

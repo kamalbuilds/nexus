@@ -2,20 +2,18 @@
 
 This document tracks chain-specific quirks discovered during NEXUS development.
 
-## Fluxion V3 Gas Underestimation
+## Mantle DEX Gas Underestimation
 
-**Issue:** Fluxion QuoterV2 systematically underestimates gas due to missing ~40k for `transferFrom` callback.
+**Issue:** Mantle DEX QuoterV2 implementations systematically underestimate gas due to missing ~40k for the `transferFrom` callback.
 
 **Impact:** Swap transactions fail with "out of gas" if quoted gas is used directly.
 
-**Mitigation (ElfaQuant discovery):** Always use:
+**Mitigation (ElfaQuant research):** Always use:
 ```typescript
 const gasLimit = Math.max(Number(quotedGas) * 3, 300_000);
 ```
 
-**Evidence:** Confirmed in production on Mantle mainnet (tx `0x615e0fb0798ced3...`). ElfaQuant uses this fix live.
-
-**Status:** Active. Apply to all Fluxion swaps.
+**Status:** Active. Apply to all Agni / Merchant Moe swaps (encoded in `NexusRouter.computeGasLimit`).
 
 ---
 

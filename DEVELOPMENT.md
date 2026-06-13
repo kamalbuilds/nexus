@@ -9,7 +9,7 @@ track-1-nexus/
 ├── contracts/              # Foundry smart contracts (Solidity 0.8.25)
 │   ├── src/
 │   │   ├── NexusDecisionLog.sol      # Commit-reveal decision log
-│   │   ├── NexusRouter.sol           # DEX abstraction (Fluxion + Agni)
+│   │   ├── NexusRouter.sol           # On-chain routing oracle (Agni + Merchant Moe)
 │   │   ├── RiskRouter.sol            # Per-agent policy enforcement
 │   │   ├── NexusWeightOracle.sol     # On-chain signal weights
 │   │   ├── NexusLeaderboard.sol      # Public rankings via ERC-8004
@@ -41,8 +41,7 @@ track-1-nexus/
 ├── .gitignore              # Git exclusions
 ├── README.md               # Project overview
 ├── ATTRIBUTION.md          # Fork attribution
-├── KNOWN-RPC-ISSUES.md     # Chain-specific quirks
-└── prd/track-1-ai-trading.md # Full PRD (in parent dir)
+└── KNOWN-RPC-ISSUES.md     # Chain-specific quirks
 ```
 
 ## Local Development Setup
@@ -407,4 +406,4 @@ Acceptable thresholds documented in gas snapshot file.
    - Demo script rehearsal
    - Final submission
 
-See `prd/track-1-ai-trading.md` Section 9 for full milestone details.
+See `HANDOFF.md` for the build status and deploy checklist.
