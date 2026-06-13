@@ -1,0 +1,52 @@
+{
+  "name": "@nexus/web",
+  "version": "1.0.0",
+  "description": "NEXUS trading agent frontend dashboard",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "next lint",
+    "type-check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "react": "^19.0.0-rc.1",
+    "react-dom": "^19.0.0-rc.1",
+    "next": "^15.0.3",
+    "wagmi": "^2.12.18",
+    "viem": "^2.21.31",
+    "@tanstack/react-query": "^5.60.5",
+    "zustand": "^4.5.5",
+    "axios": "^1.7.7",
+    "shadcn-ui": "^0.8.0",
+    "@radix-ui/react-dialog": "^1.1.2",
+    "@radix-ui/react-tabs": "^1.1.0",
+    "@radix-ui/react-progress": "^1.1.0",
+    "@radix-ui/react-tooltip": "^1.1.4",
+    "@radix-ui/react-select": "^2.1.2",
+    "@radix-ui/react-slot": "^1.1.0",
+    "tailwindcss": "^3.4.14",
+    "class-variance-authority": "^0.7.0",
+    "clsx": "^2.1.1",
+    "tailwind-merge": "^2.4.0",
+    "lucide-react": "^0.460.0",
+    "recharts": "^2.13.3"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.2",
+    "@types/node": "^22.5.5",
+    "@types/react": "^19.0.0-rc.1",
+    "@types/react-dom": "^19.0.0-rc.1",
+    "autoprefixer": "^10.4.20",
+    "postcss": "^8.4.47"
+  },
+  "keywords": [
+    "nexus",
+    "trading",
+    "ai",
+    "mantle",
+    "dashboard"
+  ],
+  "license": "MIT"
+}

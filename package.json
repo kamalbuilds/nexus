@@ -1,0 +1,31 @@
+{
+  "name": "nexus",
+  "version": "1.0.0",
+  "description": "NEXUS: Verifiable Multi-Oracle Signal-Fusion Trading Agent on Mantle",
+  "private": true,
+  "workspaces": [
+    "contracts",
+    "agent",
+    "web"
+  ],
+  "scripts": {
+    "install:all": "npm install -ws",
+    "build:all": "npm run build --ws",
+    "test:all": "npm test --ws",
+    "dev": "npm run dev --ws",
+    "clean": "rm -rf node_modules contracts/node_modules agent/node_modules web/node_modules",
+    "lint": "npm run lint --ws"
+  },
+  "devDependencies": {},
+  "keywords": [
+    "nexus",
+    "trading",
+    "ai",
+    "mantle",
+    "erc-8004",
+    "signal-fusion",
+    "commit-reveal",
+    "multi-oracle"
+  ],
+  "license": "MIT"
+}
