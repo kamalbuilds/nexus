@@ -16,10 +16,10 @@ import {
   createWalletClient,
   http,
   defineChain,
-  encodePacked,
   keccak256,
   encodeAbiParameters,
   parseAbiParameters,
+  decodeEventLog,
   type Hash,
   type Address,
   type WalletClient,
@@ -61,12 +61,50 @@ export const mantleMainnet = defineChain({
   name: "Mantle",
   nativeCurrency: { name: "MNT", symbol: "MNT", decimals: 18 },
   rpcUrls: {
-    default: { http: ["https://rpc.mantle.xyz"] },
+    default: { http: [config.mantle.mainnet.rpcUrl()] },
   },
   blockExplorers: {
     default: { name: "Mantle Explorer", url: "https://mantlescan.xyz" },
   },
 });
+
+// The active chain follows config.network so swaps and writes target the same network
+// the RPC and registries point at (fixes the mainnet-address-on-Sepolia split-brain).
+export const activeChain = config.network === "mainnet" ? mantleMainnet : mantleSepolia;
+const activeRpcUrl = config.network === "mainnet"
+  ? config.mantle.mainnet.rpcUrl()
+  : config.mantle.sepolia.rpcUrl();
+
+/**
+ * Retry wrapper for receipt/log reads on Mantle. Mantle's indexer lags briefly after a
+ * tx is mined; bare waitForTransactionReceipt then throws "no matching receipts found" /
+ * "could not be found" and crashes the cycle mid-flight. See KNOWN-RPC-ISSUES.md.
+ */
+export async function withRpcRetry<T>(
+  fn: () => Promise<T>,
+  maxAttempts = 5,
+  delayMs = 2_000
+): Promise<T> {
+  const retryable = [
+    "no matching receipts found",
+    "could not be found",
+    "Transaction receipt with hash",
+    "missing trie node",
+  ];
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      return await fn();
+    } catch (err) {
+      lastError = err;
+      const msg = err instanceof Error ? err.message : String(err);
+      const isRetryable = retryable.some((m) => msg.includes(m));
+      if (!isRetryable || attempt === maxAttempts) throw err;
+      await new Promise((r) => setTimeout(r, delayMs * attempt));
+    }
+  }
+  throw lastError;
+}
 
 // Lazy-initialized clients (only created when needed)
 let _publicClient: PublicClient | null = null;
@@ -75,8 +113,8 @@ let _agentWalletClient: WalletClient | null = null;
 export function getPublicClient(): PublicClient {
   if (!_publicClient) {
     _publicClient = createPublicClient({
-      chain: mantleSepolia,
-      transport: http(config.mantle.sepolia.rpcUrl()),
+      chain: activeChain,
+      transport: http(activeRpcUrl),
     }) as PublicClient;
   }
   return _publicClient;
@@ -87,8 +125,8 @@ export function getAgentWalletClient(): WalletClient {
     const account = privateKeyToAccount(config.wallets.agentPrivateKey());
     _agentWalletClient = createWalletClient({
       account,
-      chain: mantleSepolia,
-      transport: http(config.mantle.sepolia.rpcUrl()),
+      chain: activeChain,
+      transport: http(activeRpcUrl),
     });
   }
   return _agentWalletClient;
@@ -107,6 +145,7 @@ export const TRADE_INTENT_TYPES = {
   TradeIntent: [
     { name: "agentId", type: "uint256" },
     { name: "agentWallet", type: "address" },
+    { name: "decisionType", type: "bytes32" },
     { name: "pair", type: "bytes32" },
     { name: "action", type: "bytes32" },
     { name: "amountUsdScaled", type: "uint256" },
@@ -130,7 +169,7 @@ export async function signTradeIntent(
   nexusDecisionLogAddress: Address
 ): Promise<Hash> {
   const walletClient = getAgentWalletClient();
-  const chainId = mantleSepolia.id;
+  const chainId = activeChain.id;
 
   const account = privateKeyToAccount(config.wallets.agentPrivateKey());
 
@@ -147,6 +186,7 @@ export async function signTradeIntent(
     message: {
       agentId: intent.agentId,
       agentWallet: intent.agentWallet,
+      decisionType: intent.decisionType,
       pair: intent.pair,
       action: intent.action,
       amountUsdScaled: intent.amountUsdScaled,
@@ -168,10 +208,13 @@ export async function signTradeIntent(
  * ABI-encode a TradeIntent to bytes (matches abi.encode(TradeIntent) in Solidity)
  */
 export function encodeTradeIntent(intent: TradeIntent): `0x${string}` {
+  // NOTE: field order MUST match NexusDecisionLog.TradeIntent exactly so the contract's
+  // abi.decode(payload, (TradeIntent)) in revealDecision reproduces the same struct.
   return encodeAbiParameters(
     parseAbiParameters([
       "uint256 agentId",
       "address agentWallet",
+      "bytes32 decisionType",
       "bytes32 pair",
       "bytes32 action",
       "uint256 amountUsdScaled",
@@ -187,6 +230,7 @@ export function encodeTradeIntent(intent: TradeIntent): `0x${string}` {
     [
       intent.agentId,
       intent.agentWallet,
+      intent.decisionType,
       intent.pair,
       intent.action,
       intent.amountUsdScaled,
@@ -199,25 +243,6 @@ export function encodeTradeIntent(intent: TradeIntent): `0x${string}` {
       intent.deadline,
       intent.debateTranscriptHash,
     ]
-  );
-}
-
-/**
- * Build the commitHash from encoded payload + blockNumber + salt.
- * commitHash = keccak256(abi.encode(keccak256(payload), blockNumber, salt))
- * Must match NexusDecisionLog.sol reveal verification.
- */
-export function buildCommitHash(
-  encodedPayload: `0x${string}`,
-  blockNumber: bigint,
-  salt: `0x${string}`
-): `0x${string}` {
-  const payloadHash = keccak256(encodedPayload);
-  return keccak256(
-    encodeAbiParameters(
-      parseAbiParameters("bytes32 payloadHash, uint256 blockNumber, bytes32 salt"),
-      [payloadHash, blockNumber, salt]
-    )
   );
 }
 
@@ -255,39 +280,33 @@ export async function commitDecision(
   const abi = loadAbi("NexusDecisionLog");
   const contractAddress = config.contracts.nexusDecisionLog() as Address;
 
-  // Encode the payload and compute hashes
+  // Encode the payload (must equal the bytes the contract abi.decodes at reveal).
   const encodedPayload = encodeTradeIntent(intent);
   const payloadHash = keccak256(encodedPayload);
   const salt = randomSalt();
 
-  // We need the current block number to build the commitHash
-  const currentBlock = await client.getBlockNumber();
-  // Note: actual blockNumber used in contract is block.number at tx execution
-  // We'll recompute after the tx is mined
-  const commitHash = buildCommitHash(encodedPayload, currentBlock, salt);
-
-  // DECISION_TYPE: keccak256("TRADE")
-  const decisionType = keccak256(encodePacked(["string"], ["TRADE"]));
+  // The commitHash is now derived ON-CHAIN as keccak256(eip712IntentHash, salt) — no block
+  // number. The agent does NOT compute or supply it; it reads it back from the event.
+  const decisionType = intent.decisionType;
 
   console.log(`[Contracts] Submitting commitDecision for agent ${intent.agentId}...`);
-  console.log(`[Contracts] commitHash: ${commitHash}`);
 
   const hash = await walletClient.writeContract({
     account,
-    chain: mantleSepolia,
+    chain: activeChain,
     address: contractAddress,
     abi,
     functionName: "commitDecision",
     args: [
       intent.agentId,
       decisionType,
-      commitHash,
-      payloadHash,
+      salt,
       payloadURI,
       agentSig,
       {
         agentId: intent.agentId,
         agentWallet: intent.agentWallet,
+        decisionType: intent.decisionType,
         pair: intent.pair,
         action: intent.action,
         amountUsdScaled: intent.amountUsdScaled,
@@ -305,34 +324,40 @@ export async function commitDecision(
 
   console.log(`[Contracts] commitDecision tx submitted: ${hash}`);
 
-  const receipt = await client.waitForTransactionReceipt({ hash });
+  const receipt = await withRpcRetry(() =>
+    client.waitForTransactionReceipt({ hash, timeout: 60_000 })
+  );
 
-  // Get seq from event logs
-  let seq = 1n;
+  // Decode the canonical seq + commitHash from the DecisionCommitted event rather than
+  // guessing from raw topic positions (seq is a non-indexed data field, not topics[3]).
+  let seq = 0n;
+  let commitHash: `0x${string}` | null = null;
   for (const log of receipt.logs) {
-    // DecisionCommitted(agentId, commitHash, payloadHash, seq, decisionType, payloadURI, blockNumber, timestamp)
-    if (log.topics.length >= 4) {
-      try {
-        seq = BigInt(log.topics[3] ?? "0x1");
-      } catch {
-        // ignore parsing errors
+    if (log.address.toLowerCase() !== contractAddress.toLowerCase()) continue;
+    try {
+      const decoded = decodeEventLog({ abi, data: log.data, topics: log.topics });
+      if (decoded.eventName === "DecisionCommitted") {
+        const args = decoded.args as unknown as { seq: bigint; commitHash: `0x${string}` };
+        seq = args.seq;
+        commitHash = args.commitHash;
+        break;
       }
-      break;
+    } catch {
+      // not the event we want — keep scanning
     }
   }
 
-  const txBlock = receipt.blockNumber;
+  if (commitHash === null || seq === 0n) {
+    throw new Error("[Contracts] commitDecision: DecisionCommitted event not found in receipt");
+  }
 
-  // Recompute commitHash with actual block number from tx
-  const actualCommitHash = buildCommitHash(encodedPayload, txBlock, salt);
-
-  console.log(`[Contracts] Committed at block ${txBlock} seq=${seq}`);
+  console.log(`[Contracts] Committed at block ${receipt.blockNumber} seq=${seq} commitHash=${commitHash}`);
 
   return {
-    commitHash: actualCommitHash,
+    commitHash,
     payloadHash,
     seq,
-    blockNumber: txBlock,
+    blockNumber: receipt.blockNumber,
     salt,
     timestamp: Date.now(),
     encodedPayload,
@@ -362,7 +387,7 @@ export async function revealDecision(
 
   const hash = await walletClient.writeContract({
     account,
-    chain: mantleSepolia,
+    chain: activeChain,
     address: contractAddress,
     abi,
     functionName: "revealDecision",
@@ -376,7 +401,7 @@ export async function revealDecision(
     ],
   });
 
-  await client.waitForTransactionReceipt({ hash });
+  await withRpcRetry(() => client.waitForTransactionReceipt({ hash, timeout: 60_000 }));
   console.log(`[Contracts] revealDecision confirmed: ${hash}`);
   return hash;
 }
@@ -402,58 +427,52 @@ export async function recordOutcome(
 
   const hash = await walletClient.writeContract({
     account,
-    chain: mantleSepolia,
+    chain: activeChain,
     address: contractAddress,
     abi,
     functionName: "recordOutcome",
     args: [agentId, seq, BigInt(score), exitTxHash, feedbackURI],
   });
 
-  await client.waitForTransactionReceipt({ hash });
+  await withRpcRetry(() => client.waitForTransactionReceipt({ hash, timeout: 60_000 }));
   console.log(`[Contracts] recordOutcome confirmed: ${hash}`);
   return hash;
 }
 
 /**
- * Validate a trade intent against the RiskRouter policies.
- * Returns { approved, reason }.
+ * Pre-flight RiskRouter check against the agent's policy.
+ *
+ * Uses the read-only `validateTradeParams` view (NOT the state-mutating `validateTrade`).
+ * Calling the mutating `validateTrade` via eth_call would silently discard its state
+ * changes (including the drawdown auto-pause) and emit no events on-chain, so the
+ * guardrail it claims to enforce would never actually fire. The mutating gate belongs
+ * to `recordTrade`, which the agent calls via writeContract after the swap.
+ *
+ * Returns { approved, reason }. Returns true when RiskRouter is not configured so a
+ * pre-deployment run still exercises the rest of the pipeline (the on-chain commit path
+ * remains the source of truth).
  */
 export async function validateTrade(
   intent: TradeIntent,
-  agentSig: Hash
+  _agentSig: Hash
 ): Promise<{ approved: boolean; reason: string }> {
   const client = getPublicClient();
   const abi = loadAbi("RiskRouter");
+
+  // Clamp conviction to the contract's 0-100 range (uint8 policy comparison).
+  const conviction = Math.min(100, Math.max(0, Number(intent.conviction)));
 
   try {
     const result = await client.readContract({
       address: config.contracts.riskRouter() as Address,
       abi,
-      functionName: "validateTrade",
-      args: [
-        intent.agentId,
-        {
-          agentId: intent.agentId,
-          agentWallet: intent.agentWallet,
-          pair: intent.pair,
-          action: intent.action,
-          amountUsdScaled: intent.amountUsdScaled,
-          conviction: intent.conviction,
-          alloraWeightBps: intent.alloraWeightBps,
-          nansenWeightBps: intent.nansenWeightBps,
-          elfaWeightBps: intent.elfaWeightBps,
-          maxSlippageBps: intent.maxSlippageBps,
-          nonce: intent.nonce,
-          deadline: intent.deadline,
-          debateTranscriptHash: intent.debateTranscriptHash,
-        },
-        agentSig,
-      ],
-    }) as [boolean, string];
+      functionName: "validateTradeParams",
+      args: [intent.agentId, intent.amountUsdScaled, conviction],
+    }) as readonly [boolean, string];
 
     return { approved: result[0], reason: result[1] };
   } catch (error) {
-    // If RiskRouter reverts (e.g., agent not registered), treat as validation failure
+    // If RiskRouter reverts (e.g., agent not registered), treat as validation failure.
     const msg = (error as Error).message ?? "RiskRouter validation error";
     console.error("[Contracts] validateTrade error:", msg);
     return { approved: false, reason: msg };
@@ -476,15 +495,86 @@ export async function recordTradeInRiskRouter(
 
   const hash = await walletClient.writeContract({
     account,
-    chain: mantleSepolia,
+    chain: activeChain,
     address: config.contracts.riskRouter() as Address,
     abi,
     functionName: "recordTrade",
     args: [agentId, positionUSD, BigInt(pnlBps)],
   });
 
-  await client.waitForTransactionReceipt({ hash });
+  await withRpcRetry(() => client.waitForTransactionReceipt({ hash, timeout: 60_000 }));
   console.log(`[Contracts] recordTrade in RiskRouter confirmed: ${hash}`);
+  return hash;
+}
+
+const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
+
+/**
+ * Read on-chain signal weights from NexusWeightOracle for an agent.
+ * Returns null when the oracle is not configured/initialized so the caller can fall back
+ * to its defaults (never silently fabricate weights). Bps fields sum to 10_000.
+ */
+export async function getOnChainWeights(
+  agentId: bigint
+): Promise<{ alloraBps: number; nansenBps: number; elfaBps: number } | null> {
+  const oracleAddr = config.contracts.nexusWeightOracle;
+  if (!oracleAddr || oracleAddr.toLowerCase() === ZERO_ADDRESS) return null;
+
+  try {
+    const client = getPublicClient();
+    const abi = loadAbi("NexusWeightOracle");
+    const w = (await client.readContract({
+      address: oracleAddr as Address,
+      abi,
+      functionName: "getWeights",
+      args: [agentId],
+    })) as { alloraWeight: number; nansenWeight: number; elfaWeight: number; lastUpdateTime: bigint };
+
+    // lastUpdateTime == 0 means uninitialized -> fall back to defaults.
+    if (!w || BigInt(w.lastUpdateTime) === 0n) return null;
+    return {
+      alloraBps: Number(w.alloraWeight),
+      nansenBps: Number(w.nansenWeight),
+      elfaBps: Number(w.elfaWeight),
+    };
+  } catch (error) {
+    console.warn("[Contracts] getOnChainWeights failed:", (error as Error).message);
+    return null;
+  }
+}
+
+/**
+ * Record per-signal accuracy for a closed trade on NexusWeightOracle so weights evolve
+ * on-chain. No-op (returns null) when the oracle is not configured. Must be called by the
+ * agent wallet (the contract enforces onlyAgentWallet).
+ */
+export async function recordWeightOutcome(
+  agentId: bigint,
+  tradeId: `0x${string}`,
+  alloraCorrect: boolean,
+  nansenCorrect: boolean,
+  elfaCorrect: boolean,
+  realizedPnlBps: number
+): Promise<Hash | null> {
+  const oracleAddr = config.contracts.nexusWeightOracle;
+  if (!oracleAddr || oracleAddr.toLowerCase() === ZERO_ADDRESS) return null;
+
+  const client = getPublicClient();
+  const walletClient = getAgentWalletClient();
+  const account = privateKeyToAccount(config.wallets.agentPrivateKey());
+  const abi = loadAbi("NexusWeightOracle");
+
+  const hash = await walletClient.writeContract({
+    account,
+    chain: activeChain,
+    address: oracleAddr as Address,
+    abi,
+    functionName: "recordTradeOutcome",
+    args: [agentId, tradeId, alloraCorrect, nansenCorrect, elfaCorrect, BigInt(realizedPnlBps)],
+  });
+
+  await withRpcRetry(() => client.waitForTransactionReceipt({ hash, timeout: 60_000 }));
+  console.log(`[Contracts] NexusWeightOracle.recordTradeOutcome confirmed: ${hash}`);
   return hash;
 }
 

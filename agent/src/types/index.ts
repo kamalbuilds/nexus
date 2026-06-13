@@ -6,6 +6,7 @@
 export interface TradeIntent {
   agentId: bigint;
   agentWallet: `0x${string}`;
+  decisionType: `0x${string}`; // keccak256("TRADE") — bound into the EIP-712 signature
   pair: `0x${string}`;         // keccak256("MNT/USDT") as bytes32
   action: `0x${string}`;       // keccak256("LONG") or keccak256("SHORT")
   amountUsdScaled: bigint;     // USD amount x 1e6

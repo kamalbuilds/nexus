@@ -23,10 +23,11 @@ import {
   recordOutcome,
   validateTrade,
   recordTradeInRiskRouter,
+  recordWeightOutcome,
   getAgentAddress,
   getAgentNonce,
 } from "../contracts/index.js";
-import { executeSwap, getTokenBalance, computePnlBps } from "../dex/index.js";
+import { executeSwap, getTokenBalance, computePnlBps, tokenAmountToUsd } from "../dex/index.js";
 import type {
   TradeIntent,
   FusedSignal,
@@ -58,10 +59,13 @@ async function buildOnChainTradeIntent(
   return {
     agentId,
     agentWallet,
+    decisionType,
     pair: keccak256(encodePacked(["string"], [human.pair])) as `0x${string}`,
     action: keccak256(encodePacked(["string"], [human.action])) as `0x${string}`,
     amountUsdScaled: BigInt(Math.round(human.amountUsd * 1_000_000)),
-    conviction: Math.min(255, Math.max(0, Math.round(human.conviction))),
+    // Conviction is a uint8 compared against a 0-100 policy threshold everywhere in the
+    // pipeline; clamp to 0-100 (not 0-255) so the RiskRouter gate is consistent.
+    conviction: Math.min(100, Math.max(0, Math.round(human.conviction))),
     alloraWeightBps: human.alloraWeightBps,
     nansenWeightBps: human.nansenWeightBps,
     elfaWeightBps: human.elfaWeightBps,
@@ -195,20 +199,29 @@ export async function executeCommitRevealCycle(
   console.log(`[CommitReveal] Swap executed: ${swapResult.txHash}`);
   console.log(`[CommitReveal] amountIn=${swapResult.amountIn} amountOut=${swapResult.amountOut}`);
 
-  // Compute realized PnL in bps
-  const realizedPnlBps = computePnlBps(swapResult.amountIn, swapResult.amountOut);
-  console.log(`[CommitReveal] Realized PnL: ${realizedPnlBps} bps`);
+  // Compute realized PnL in bps from decimals-normalized USD values.
+  //   entryValueUsd = WMNT spent (18 dec) * live MNT price
+  //   exitValueUsd  = USDT0 received (6 dec) * $1 (USDT0 is a dollar-pegged stable)
+  // This is the realized value of converting MNT->USDT0 (captures slippage + fees) and is
+  // decimals-correct, replacing the prior cross-decimal ratio that produced ~-99,999,999 bps.
+  const entryValueUsd = tokenAmountToUsd(swapResult.amountIn, config.dex.wmntDecimals, mntPriceUsd);
+  const exitValueUsd = tokenAmountToUsd(swapResult.amountOut, config.dex.usdt0Decimals, 1);
+  const realizedPnlBps = computePnlBps(entryValueUsd, exitValueUsd);
+  console.log(
+    `[CommitReveal] entryUsd=$${entryValueUsd.toFixed(4)} exitUsd=$${exitValueUsd.toFixed(4)} ` +
+    `Realized PnL: ${realizedPnlBps} bps`
+  );
 
   const tradeExecution: TradeExecution = {
     entryTxHash: swapResult.txHash,
-    entryPrice: amountUsd,
-    exitPrice: null,
+    entryPrice: entryValueUsd,
+    exitPrice: exitValueUsd,
     amountIn: swapResult.amountIn,
     amountOut: swapResult.amountOut,
     realizedPnlBps,
     holdingBlocks: null,
     entryTimestamp: Date.now(),
-    exitTimestamp: null,
+    exitTimestamp: Date.now(),
     router: swapResult.router,
   };
 
@@ -238,6 +251,35 @@ export async function executeCommitRevealCycle(
   } catch (error) {
     // Non-fatal: log but don't abort
     console.warn("[CommitReveal] Failed to record in RiskRouter:", (error as Error).message);
+  }
+
+  // STEP 8: Evolve on-chain signal weights based on which oracle called this trade right.
+  // A signal is "correct" when its direction matched the realized PnL sign.
+  try {
+    const won = realizedPnlBps > 0;
+    const matchedTrade = (s: { direction: string } | null): boolean => {
+      if (!s) return false;
+      const wasBullish = s.direction === "BULLISH";
+      const wasBearish = s.direction === "BEARISH";
+      const tradeWasLong = action === "LONG";
+      // The signal predicted the trade direction AND the trade won, or predicted the
+      // opposite AND the trade lost.
+      const aligned = (tradeWasLong && wasBullish) || (!tradeWasLong && wasBearish);
+      return aligned === won;
+    };
+    const tradeId = keccak256(
+      encodePacked(["uint256", "uint64"], [agentId, commitRecord.seq])
+    );
+    await recordWeightOutcome(
+      agentId,
+      tradeId,
+      matchedTrade(fusedSignal.alloraSignal),
+      matchedTrade(fusedSignal.nansenSignal),
+      matchedTrade(fusedSignal.elfaSignal),
+      realizedPnlBps
+    );
+  } catch (error) {
+    console.warn("[CommitReveal] Failed to record weight outcome:", (error as Error).message);
   }
 
   console.log(`\n[CommitReveal] === Cycle complete ===`);
