@@ -137,22 +137,22 @@
     "name": "registerAgent",
     "inputs": [
       {
-        "name": "metadataURI",
+        "name": "agentURI",
         "type": "string",
         "internalType": "string"
       },
       {
-        "name": "attributes",
+        "name": "metadata",
         "type": "tuple[]",
-        "internalType": "struct IIdentityRegistry.MetadataAttribute[]",
+        "internalType": "struct IIdentityRegistry.MetadataEntry[]",
         "components": [
           {
-            "name": "key",
+            "name": "metadataKey",
             "type": "string",
             "internalType": "string"
           },
           {
-            "name": "value",
+            "name": "metadataValue",
             "type": "bytes",
             "internalType": "bytes"
           }
@@ -217,7 +217,7 @@
         "internalType": "address"
       },
       {
-        "name": "metadataURI",
+        "name": "agentURI",
         "type": "string",
         "indexed": false,
         "internalType": "string"

@@ -15,8 +15,8 @@ remappings = [
 [profile.default.dependencies]
 openzeppelin-contracts = { version = '5.0.0' }
 
-# Fork testing configuration
-[fork-url]
+# Fork testing RPC endpoints (use with: forge test --fork-url <alias>)
+[rpc_endpoints]
 mantle_mainnet = 'https://rpc.mantle.xyz'
 mantle_sepolia = 'https://rpc.sepolia.mantle.xyz'
 

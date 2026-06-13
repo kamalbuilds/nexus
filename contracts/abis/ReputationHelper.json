@@ -94,16 +94,6 @@
         "name": "tag2",
         "type": "string",
         "internalType": "string"
-      },
-      {
-        "name": "offset",
-        "type": "uint64",
-        "internalType": "uint64"
-      },
-      {
-        "name": "limit",
-        "type": "uint64",
-        "internalType": "uint64"
       }
     ],
     "outputs": [
