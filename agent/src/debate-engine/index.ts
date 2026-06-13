@@ -2,9 +2,18 @@
  * NEXUS Debate Engine
  *
  * Multi-agent debate architecture (adapted from TauricResearch/TradingAgents, Apache-2.0):
- *   Bull Analyst  -> builds bullish thesis from fused signal
- *   Bear Analyst  -> builds bearish thesis from fused signal
- *   Referee       -> synthesizes debate into conviction score 0-100
+ *   Bull Analyst  -> builds bullish thesis, rebuts bear arguments each round
+ *   Bear Analyst  -> builds bearish thesis, rebuts bull arguments each round
+ *   Referee       -> synthesizes the full multi-round debate into conviction score 0-100
+ *
+ * Routing logic mirrors TradingAgents/tradingagents/graph/conditional_logic.py
+ * `should_continue_debate` (Apache-2.0):
+ *   - count >= 2 * maxRounds  -> Referee
+ *   - currentResponse starts with "Bull" -> Bear turn
+ *   - otherwise (start or last was Bear) -> Bull turn
+ *
+ * DebateState mirrors InvestDebateState from
+ *   TradingAgents/tradingagents/agents/utils/agent_states.py (Apache-2.0).
  *
  * Uses OpenRouter for all LLM calls (model-agnostic).
  * Hard timeout: 45 seconds per debate cycle.
@@ -14,7 +23,7 @@
 import OpenAI from "openai";
 import { createHash } from "node:crypto";
 import { config } from "../config.js";
-import type { FusedSignal, DebateRound, DebateResult } from "../types/index.js";
+import type { FusedSignal, DebateRound, DebateResult, DebateState } from "../types/index.js";
 import { encodeHex } from "../utils/encoding.js";
 
 interface RefereeOutput {
@@ -94,10 +103,19 @@ export class DebateEngine {
   }
 
   /**
-   * Bull Analyst: Constructs the most compelling bullish argument.
+   * Bull Analyst: Constructs or rebuts the bearish argument from the current round.
+   * Receives the full debate history and the last opposing (bear) argument to rebut.
    */
-  private async bullAnalyst(signal: FusedSignal): Promise<string> {
+  private async bullAnalyst(signal: FusedSignal, state: DebateState): Promise<string> {
     const signalContext = this.formatSignalContext(signal);
+
+    const historySection = state.history
+      ? `\n\n--- DEBATE HISTORY SO FAR ---\n${state.history}\n--- END HISTORY ---`
+      : "";
+
+    const rebuttalSection = state.currentResponse
+      ? `\n\nYour opponent's latest argument to rebut:\n${state.currentResponse}`
+      : "";
 
     const completion = await this.client.chat.completions.create({
       model: config.openrouter.models.analyst,
@@ -109,7 +127,7 @@ export class DebateEngine {
         },
         {
           role: "user",
-          content: `${signalContext}\n\nConstruct your bullish case for a MNT/USDT long position:`,
+          content: `${signalContext}${historySection}${rebuttalSection}\n\nConstruct your bullish case for a MNT/USDT long position:`,
         },
       ],
     });
@@ -120,10 +138,19 @@ export class DebateEngine {
   }
 
   /**
-   * Bear Analyst: Constructs the most compelling bearish argument.
+   * Bear Analyst: Constructs or rebuts the bullish argument from the current round.
+   * Receives the full debate history and the last opposing (bull) argument to rebut.
    */
-  private async bearAnalyst(signal: FusedSignal): Promise<string> {
+  private async bearAnalyst(signal: FusedSignal, state: DebateState): Promise<string> {
     const signalContext = this.formatSignalContext(signal);
+
+    const historySection = state.history
+      ? `\n\n--- DEBATE HISTORY SO FAR ---\n${state.history}\n--- END HISTORY ---`
+      : "";
+
+    const rebuttalSection = state.currentResponse
+      ? `\n\nYour opponent's latest argument to rebut:\n${state.currentResponse}`
+      : "";
 
     const completion = await this.client.chat.completions.create({
       model: config.openrouter.models.analyst,
@@ -135,7 +162,7 @@ export class DebateEngine {
         },
         {
           role: "user",
-          content: `${signalContext}\n\nConstruct your bearish case against a MNT/USDT long position:`,
+          content: `${signalContext}${historySection}${rebuttalSection}\n\nConstruct your bearish case against a MNT/USDT long position:`,
         },
       ],
     });
@@ -146,20 +173,17 @@ export class DebateEngine {
   }
 
   /**
-   * Referee: Synthesizes the bull/bear debate into a conviction score.
-   * Uses a more capable model (claude-sonnet-4) for nuanced synthesis.
+   * Referee: Synthesizes the complete multi-round debate history into a conviction score.
+   * Receives the full transcript — not just the last round — so it can weigh argument
+   * quality over all rounds.
    */
   private async refereeAgent(
-    bullCase: string,
-    bearCase: string,
+    fullHistory: string,
     signal: FusedSignal
   ): Promise<RefereeOutput> {
     const debateContext = [
-      `=== BULL ANALYST CASE ===`,
-      bullCase,
-      ``,
-      `=== BEAR ANALYST CASE ===`,
-      bearCase,
+      `=== FULL DEBATE TRANSCRIPT ===`,
+      fullHistory,
       ``,
       `=== SIGNAL CONTEXT ===`,
       `Fused Direction: ${signal.direction}`,
@@ -222,8 +246,31 @@ export class DebateEngine {
   }
 
   /**
-   * Run a complete bull/bear/referee debate cycle.
-   * Hard timeout: 45 seconds. On timeout, returns last cached conviction.
+   * Advance the DebateState after a bull or bear message.
+   * Mirrors the InvestDebateState update logic from TradingAgents (Apache-2.0).
+   */
+  private updateState(
+    state: DebateState,
+    role: "Bull" | "Bear",
+    message: string
+  ): DebateState {
+    const roundLabel = `[Round ${Math.floor(state.count / 2) + 1} — ${role}]\n${message}`;
+    const newHistory = state.history
+      ? `${state.history}\n\n${roundLabel}`
+      : roundLabel;
+
+    return {
+      bullHistory: role === "Bull" ? (state.bullHistory ? `${state.bullHistory}\n\n${message}` : message) : state.bullHistory,
+      bearHistory: role === "Bear" ? (state.bearHistory ? `${state.bearHistory}\n\n${message}` : message) : state.bearHistory,
+      history: newHistory,
+      currentResponse: message,
+      count: state.count + 1,
+    };
+  }
+
+  /**
+   * Run a complete multi-round bull/bear/referee debate cycle.
+   * Hard timeout: 45 seconds. On timeout, returns a neutral conviction.
    */
   async runDebate(signal: FusedSignal): Promise<DebateResult> {
     this.transcript = [];
@@ -261,29 +308,53 @@ export class DebateEngine {
   }
 
   private async executeDebate(signal: FusedSignal): Promise<DebateResult> {
-    console.log("[DebateEngine] Starting bull/bear debate for", signal.direction, "signal...");
+    const maxRounds = config.debate.maxRounds;
+    console.log(`[DebateEngine] Starting ${maxRounds}-round bull/bear debate for ${signal.direction} signal...`);
 
-    // Run bull and bear analysts in parallel
-    const [bullMessage, bearMessage] = await Promise.all([
-      this.bullAnalyst(signal),
-      this.bearAnalyst(signal),
-    ]);
+    // Initialise debate state (mirrors TradingAgents InvestDebateState)
+    let state: DebateState = {
+      bullHistory: "",
+      bearHistory: "",
+      history: "",
+      currentResponse: "",
+      count: 0,
+    };
 
-    this.transcript.push({
-      role: "bull",
-      message: bullMessage,
-      timestamp: Date.now(),
-    });
+    // Alternate bull/bear starting with bull, for maxRounds pairs.
+    // Routing: count >= 2*maxRounds -> referee; last was Bull -> Bear next; else -> Bull next.
+    while (state.count < 2 * maxRounds) {
+      const nextIsBull =
+        state.count === 0 || !state.currentResponse.startsWith("Bull");
 
-    this.transcript.push({
-      role: "bear",
-      message: bearMessage,
-      timestamp: Date.now(),
-    });
+      if (nextIsBull) {
+        const bullMessage = await this.bullAnalyst(signal, state);
+        state = this.updateState(state, "Bull", bullMessage);
 
-    console.log("[DebateEngine] Bull/Bear arguments complete. Running referee synthesis...");
+        this.transcript.push({
+          role: "bull",
+          message: bullMessage,
+          timestamp: Date.now(),
+        });
 
-    const refereeOutput = await this.refereeAgent(bullMessage, bearMessage, signal);
+        console.log(`[DebateEngine] Round ${Math.ceil(state.count / 2)}: Bull argument complete.`);
+      } else {
+        const bearMessage = await this.bearAnalyst(signal, state);
+        state = this.updateState(state, "Bear", bearMessage);
+
+        this.transcript.push({
+          role: "bear",
+          message: bearMessage,
+          timestamp: Date.now(),
+        });
+
+        console.log(`[DebateEngine] Round ${Math.floor(state.count / 2)}: Bear argument complete.`);
+      }
+    }
+
+    console.log(`[DebateEngine] ${maxRounds} full rounds complete. Running referee synthesis...`);
+
+    // Referee receives the FULL transcript, not just the last round
+    const refereeOutput = await this.refereeAgent(state.history, signal);
 
     this.transcript.push({
       role: "referee",

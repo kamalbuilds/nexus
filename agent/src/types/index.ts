@@ -69,6 +69,18 @@ export interface DebateRound {
   timestamp: number;
 }
 
+/**
+ * Multi-round debate state machine (adapted from TauricResearch/TradingAgents Apache-2.0).
+ * Tracks full conversation history so each analyst can rebut the opposing argument.
+ */
+export interface DebateState {
+  bullHistory: string;
+  bearHistory: string;
+  history: string;
+  currentResponse: string;
+  count: number;
+}
+
 export interface DebateResult {
   conviction: number;     // 0-100 final conviction
   direction: "BULLISH" | "BEARISH" | "NEUTRAL";
