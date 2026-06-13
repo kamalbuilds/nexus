@@ -30,6 +30,19 @@
   },
   {
     "type": "function",
+    "name": "chainTag",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "string",
+        "internalType": "string"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "commitDecision",
     "inputs": [
       {
@@ -43,12 +56,7 @@
         "internalType": "bytes32"
       },
       {
-        "name": "commitHash",
-        "type": "bytes32",
-        "internalType": "bytes32"
-      },
-      {
-        "name": "payloadHash",
+        "name": "salt",
         "type": "bytes32",
         "internalType": "bytes32"
       },
@@ -76,6 +84,11 @@
             "name": "agentWallet",
             "type": "address",
             "internalType": "address"
+          },
+          {
+            "name": "decisionType",
+            "type": "bytes32",
+            "internalType": "bytes32"
           },
           {
             "name": "pair",
@@ -140,6 +153,11 @@
         "name": "seq",
         "type": "uint64",
         "internalType": "uint64"
+      },
+      {
+        "name": "commitHash",
+        "type": "bytes32",
+        "internalType": "bytes32"
       }
     ],
     "stateMutability": "nonpayable"
@@ -208,6 +226,11 @@
         "name": "seq",
         "type": "uint64",
         "internalType": "uint64"
+      },
+      {
+        "name": "commitHash",
+        "type": "bytes32",
+        "internalType": "bytes32"
       },
       {
         "name": "revealed",
@@ -315,6 +338,11 @@
             "internalType": "uint64"
           },
           {
+            "name": "commitHash",
+            "type": "bytes32",
+            "internalType": "bytes32"
+          },
+          {
             "name": "revealed",
             "type": "bool",
             "internalType": "bool"
@@ -390,6 +418,11 @@
             "name": "agentWallet",
             "type": "address",
             "internalType": "address"
+          },
+          {
+            "name": "decisionType",
+            "type": "bytes32",
+            "internalType": "bytes32"
           },
           {
             "name": "pair",

@@ -34,14 +34,21 @@ contract NexusDecisionLog is EIP712 {
     /**
      * @notice TradeIntent struct — the typed data that the agentWallet EIP-712 signs.
      *
-     * This is hashed off-chain as:
-     *   intentHash = TypedDataEncoder.hash(domain, TRADE_INTENT_TYPEHASH, tradeIntent)
-     * Then combined with a random salt:
-     *   commitHash = keccak256(abi.encode(intentHash, blockNumber, salt))
+     * This is hashed off-chain (and re-derived on-chain) as:
+     *   intentHash = _hashTypedDataV4(hash(TradeIntent))   // the EIP-712 digest
+     * Then combined with a random salt to seal the commitment:
+     *   commitHash = keccak256(abi.encode(intentHash, salt))
+     *
+     * The blockNumber is intentionally NOT part of the commit preimage: the
+     * agent commits off-chain before it knows the mined block, so binding the
+     * hash to a block would make every live reveal revert (the off-chain block
+     * never equals the mined block). The commit block is stored separately in
+     * CommitRecord.blockNumber purely for the holdingBlocks metric.
      */
     struct TradeIntent {
         uint256 agentId;
         address agentWallet;
+        bytes32 decisionType;         // keccak256("TRADE") etc. — bound into the signature
         bytes32 pair;                 // e.g. keccak256("MNT/USDT")
         bytes32 action;               // keccak256("LONG") or keccak256("SHORT")
         uint256 amountUsdScaled;      // USD amount x 1e6
@@ -59,6 +66,7 @@ contract NexusDecisionLog is EIP712 {
         uint256 blockNumber;
         uint256 timestamp;
         uint64  seq;       // monotonically increasing per-agent sequence number
+        bytes32 commitHash; // sealed commitment for this record (anchors reputation)
         bool    revealed;
         bool    outcomeRecorded;
     }
@@ -71,6 +79,7 @@ contract NexusDecisionLog is EIP712 {
         "TradeIntent("
         "uint256 agentId,"
         "address agentWallet,"
+        "bytes32 decisionType,"
         "bytes32 pair,"
         "bytes32 action,"
         "uint256 amountUsdScaled,"
@@ -190,32 +199,43 @@ contract NexusDecisionLog is EIP712 {
      *
      * The agentWallet must supply an EIP-712 signature over the TradeIntent. This
      * proves the decision was made by the authorised agent key and binds the decision
-     * to the exact parameters (conviction, pair, action, signal weights) before any
-     * execution can occur.
+     * to the exact parameters (decisionType, conviction, pair, action, signal weights)
+     * before any execution can occur.
      *
-     * commitHash = keccak256(abi.encode(intentHash, block.number, salt))
-     * where intentHash = _hashTypedDataV4(hash(TradeIntent))
+     * The commitHash is computed ON-CHAIN from the verified intent, never accepted from
+     * the caller:
+     *   commitHash = keccak256(abi.encode(intentHash, salt))
+     *   intentHash = _hashTypedDataV4(hash(TradeIntent))
+     *
+     * This guarantees the sealed commitment is bound to the exact signed intent (the
+     * agent cannot commit hash A while signing intent X) and is independent of the
+     * mined block number so a later reveal can reproduce it.
      *
      * @param agentId       ERC-8004 identity ID
-     * @param decisionType  Semantic label (e.g. keccak256("TRADE"), keccak256("ABORT"))
-     * @param commitHash    The sealed commitment hash (derived off-chain with salt)
-     * @param payloadHash   keccak256 of the raw intent payload bytes (integrity anchor)
+     * @param decisionType  Semantic label (must equal intent.decisionType)
+     * @param salt          Random bytes32 salt sealing the commitment (revealed later)
      * @param payloadURI    Off-chain pointer (IPFS/HTTPS) to the full debate transcript JSON
      * @param agentSig      EIP-712 signature by the agentWallet over the TradeIntent struct
      * @param intent        The TradeIntent struct (used to verify the agentSig)
      * @return seq          The monotonic sequence number assigned to this commit
+     * @return commitHash   The on-chain-derived sealed commitment hash
      */
     function commitDecision(
         uint256       agentId,
         bytes32       decisionType,
-        bytes32       commitHash,
-        bytes32       payloadHash,
+        bytes32       salt,
         string calldata payloadURI,
         bytes  calldata agentSig,
         TradeIntent calldata intent
-    ) external onlyAgentWallet(agentId) returns (uint64 seq) {
-        // Validate the intent in a separate stack frame to avoid "stack too deep"
-        _validateIntentAndSig(agentId, decisionType, commitHash, agentSig, intent);
+    ) external onlyAgentWallet(agentId) returns (uint64 seq, bytes32 commitHash) {
+        // Validate the intent + signature; derive intentHash in a separate stack frame.
+        bytes32 intentHash = _validateIntentAndSig(agentId, decisionType, agentSig, intent);
+
+        // Derive the sealed commitHash on-chain from the verified intent + salt.
+        commitHash = keccak256(abi.encode(intentHash, salt));
+        if (seqByHash[agentId][commitHash] != 0) {
+            revert CommitAlreadyExists(agentId, commitHash);
+        }
 
         // --- Assign sequence number and store record ---
         seq = ++seqCounters[agentId];
@@ -223,6 +243,7 @@ contract NexusDecisionLog is EIP712 {
             blockNumber:     block.number,
             timestamp:       block.timestamp,
             seq:             seq,
+            commitHash:      commitHash,
             revealed:        false,
             outcomeRecorded: false
         });
@@ -234,7 +255,7 @@ contract NexusDecisionLog is EIP712 {
         emit DecisionCommitted(
             agentId,
             commitHash,
-            payloadHash,
+            intentHash,
             seq,
             decisionType,
             payloadURI,
@@ -246,14 +267,19 @@ contract NexusDecisionLog is EIP712 {
     }
 
     /// @dev Internal validation helper — extracted to avoid stack-too-deep in commitDecision.
+    /// @return intentHash The EIP-712 digest of the verified intent.
     function _validateIntentAndSig(
         uint256 agentId,
         bytes32 decisionType,
-        bytes32 commitHash,
         bytes calldata agentSig,
         TradeIntent calldata intent
-    ) internal view {
+    ) internal view returns (bytes32 intentHash) {
         if (uint64(block.timestamp) > intent.deadline) revert DeadlineExpired(intent.deadline);
+
+        // The decisionType is signed inside the intent: a captured signature cannot be
+        // replayed under a different nonce bucket with an attacker-chosen decisionType.
+        if (intent.decisionType != decisionType) revert InvalidSignature();
+        if (intent.agentId != agentId) revert InvalidSignature();
 
         uint32 weightSum = intent.alloraWeightBps + intent.nansenWeightBps + intent.elfaWeightBps;
         if (weightSum != 10_000) revert InvalidWeights(weightSum);
@@ -261,12 +287,9 @@ contract NexusDecisionLog is EIP712 {
         uint64 expectedNonce = nonces[agentId][decisionType];
         if (intent.nonce != expectedNonce) revert NonceMismatch(expectedNonce, intent.nonce);
 
-        if (_hashTradeIntent(intent).recover(agentSig) != identityRegistry.getAgentWallet(agentId)) {
+        intentHash = _hashTradeIntent(intent);
+        if (intentHash.recover(agentSig) != identityRegistry.getAgentWallet(agentId)) {
             revert InvalidSignature();
-        }
-
-        if (seqByHash[agentId][commitHash] != 0) {
-            revert CommitAlreadyExists(agentId, commitHash);
         }
     }
 
@@ -296,6 +319,7 @@ contract NexusDecisionLog is EIP712 {
             blockNumber:     block.number,
             timestamp:       block.timestamp,
             seq:             seq,
+            commitHash:      commitHash,
             revealed:        false,
             outcomeRecorded: false
         });
@@ -320,14 +344,19 @@ contract NexusDecisionLog is EIP712 {
     /**
      * @notice Reveal the decision after the DEX swap is complete.
      *
-     * Verifies:
-     *   keccak256(abi.encode(keccak256(payload), commitBlock, salt)) == stored commitHash
+     * The payload is the ABI-encoded TradeIntent. It is decoded back into the signed
+     * struct, the EIP-712 intentHash is re-derived from it, and the commitment is
+     * reproduced and matched:
+     *   intentHash  = _hashTypedDataV4(hash(decodedIntent))
+     *   recomputed  = keccak256(abi.encode(intentHash, salt))   // same as commit, no block
      *
-     * This cryptographically proves the payload was fixed before the swap executed.
+     * This cryptographically proves the revealed payload IS the exact intent that was
+     * signed and committed before the swap executed: an agent cannot commit one intent
+     * and reveal a different one.
      *
      * @param agentId        ERC-8004 identity ID
      * @param seq            Sequence number from the commit phase (returned by commitDecision)
-     * @param payload        The ABI-encoded TradeIntent bytes (same as used off-chain)
+     * @param payload        The ABI-encoded TradeIntent bytes (same as committed)
      * @param salt           Random bytes32 salt used in commitHash construction
      * @param exitTxHash     The DEX swap transaction hash
      * @param realizedPnlBps Realized PnL in basis points (e.g. 45 = +0.45%, -30 = -0.30%)
@@ -344,11 +373,15 @@ contract NexusDecisionLog is EIP712 {
         if (record.blockNumber == 0) revert CommitNotFound(agentId, seq);
         if (record.revealed) revert AlreadyRevealed(agentId, seq);
 
-        // Recompute the commitHash from the revealed payload + block + salt
-        bytes32 intentHash  = keccak256(payload);
-        bytes32 recomputed  = keccak256(abi.encode(intentHash, record.blockNumber, salt));
+        // Decode the revealed payload back into the signed intent and re-derive the
+        // canonical EIP-712 digest. This binds the reveal to the signed intent, not to
+        // an arbitrary bag of bytes.
+        TradeIntent memory intent = abi.decode(payload, (TradeIntent));
+        if (intent.agentId != agentId) revert InvalidReveal();
+        bytes32 intentHash = _hashTradeIntentMemory(intent);
+        bytes32 recomputed = keccak256(abi.encode(intentHash, salt));
 
-        // Verify the recomputed hash matches what was stored at commit time
+        // Verify the recomputed hash matches the commitment stored at commit time.
         if (seqByHash[agentId][recomputed] != seq) revert InvalidReveal();
 
         record.revealed = true;
@@ -397,17 +430,19 @@ contract NexusDecisionLog is EIP712 {
 
         record.outcomeRecorded = true;
 
-        // Anti-gaming: feedbackHash anchors reputation to a verifiable trade
-        // keccak256(agentId || seq || exitTxHash) — any third party can verify
-        bytes32 feedbackHash = keccak256(abi.encode(agentId, seq, exitTxHash));
+        // Anti-gaming: feedbackHash anchors reputation to a verifiable, committed trade.
+        // Including the sealed commitHash enforces "the commitment precedes the outcome":
+        // the same (agentId, seq, commitHash, exitTxHash) can be independently verified.
+        bytes32 feedbackHash = keccak256(abi.encode(agentId, seq, record.commitHash, exitTxHash));
 
-        // Post to ERC-8004 ReputationRegistry (canonical deployed address)
+        // Post to ERC-8004 ReputationRegistry (canonical deployed address).
+        // tag2 is derived from the active chainId so it matches what NexusLeaderboard reads.
         reputationRegistry.giveFeedback(
             agentId,
             score,                                             // int128 value in bps
             uint8(2),                                          // valueDecimals: bps x 100
             "successRate",                                     // tag1: standard NEXUS tag
-            "mantle-sepolia",                                  // tag2: chain context
+            chainTag(),                                        // tag2: chain context (5000 => mainnet)
             string(abi.encodePacked("/trade/", _uint64ToHex(seq))), // endpoint
             feedbackURI,
             feedbackHash
@@ -460,6 +495,7 @@ contract NexusDecisionLog is EIP712 {
                     TRADE_INTENT_TYPEHASH,
                     intent.agentId,
                     intent.agentWallet,
+                    intent.decisionType,
                     intent.pair,
                     intent.action,
                     intent.amountUsdScaled,
@@ -474,6 +510,41 @@ contract NexusDecisionLog is EIP712 {
                 )
             )
         );
+    }
+
+    /// @dev Memory variant of _hashTradeIntent used by revealDecision after abi.decode.
+    function _hashTradeIntentMemory(TradeIntent memory intent) internal view returns (bytes32) {
+        return _hashTypedDataV4(
+            keccak256(
+                abi.encode(
+                    TRADE_INTENT_TYPEHASH,
+                    intent.agentId,
+                    intent.agentWallet,
+                    intent.decisionType,
+                    intent.pair,
+                    intent.action,
+                    intent.amountUsdScaled,
+                    intent.conviction,
+                    intent.alloraWeightBps,
+                    intent.nansenWeightBps,
+                    intent.elfaWeightBps,
+                    intent.maxSlippageBps,
+                    intent.nonce,
+                    intent.deadline,
+                    intent.debateTranscriptHash
+                )
+            )
+        );
+    }
+
+    /**
+     * @notice Canonical chain context tag derived from the active chainId.
+     * Single source of truth shared with NexusLeaderboard so reputation feedback
+     * is posted and read under the same (tag1, tag2) namespace.
+     *   5000 -> "mantle-mainnet", anything else -> "mantle-sepolia".
+     */
+    function chainTag() public view returns (string memory) {
+        return block.chainid == 5000 ? "mantle-mainnet" : "mantle-sepolia";
     }
 
     /// @dev Minimal uint64 -> lowercase hex string for the endpoint field
