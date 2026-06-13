@@ -11,9 +11,27 @@
         "name": "_decisionLog",
         "type": "address",
         "internalType": "address"
+      },
+      {
+        "name": "_agentIdentity",
+        "type": "address",
+        "internalType": "address"
       }
     ],
     "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "agentIdentity",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "contract AgentIdentity"
+      }
+    ],
+    "stateMutability": "view"
   },
   {
     "type": "function",
@@ -30,6 +48,25 @@
         "name": "",
         "type": "address",
         "internalType": "address"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "cumulativePnlBps",
+    "inputs": [
+      {
+        "name": "agentId",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "int128",
+        "internalType": "int128"
       }
     ],
     "stateMutability": "view"
@@ -102,7 +139,7 @@
     ],
     "outputs": [
       {
-        "name": "cumulativePnL",
+        "name": "",
         "type": "int128",
         "internalType": "int128"
       }
@@ -182,9 +219,9 @@
     ],
     "outputs": [
       {
-        "name": "count",
-        "type": "uint8",
-        "internalType": "uint8"
+        "name": "",
+        "type": "uint16",
+        "internalType": "uint16"
       }
     ],
     "stateMutability": "view"
@@ -421,6 +458,30 @@
   },
   {
     "type": "function",
+    "name": "tradesPerDay",
+    "inputs": [
+      {
+        "name": "agentId",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "dayBucket",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint16",
+        "internalType": "uint16"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "updatePolicy",
     "inputs": [
       {
@@ -480,6 +541,11 @@
             "name": "agentWallet",
             "type": "address",
             "internalType": "address"
+          },
+          {
+            "name": "decisionType",
+            "type": "bytes32",
+            "internalType": "bytes32"
           },
           {
             "name": "pair",
@@ -878,6 +944,27 @@
       },
       {
         "name": "caller",
+        "type": "address",
+        "internalType": "address"
+      }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "OnlyCanonicalOwner",
+    "inputs": [
+      {
+        "name": "agentId",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "caller",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "expected",
         "type": "address",
         "internalType": "address"
       }

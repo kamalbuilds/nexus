@@ -5,6 +5,7 @@ import {IIdentityRegistry} from "./interfaces/IERC8004Identity.sol";
 import {ECDSA} from "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
 import {EIP712} from "@openzeppelin/contracts/utils/cryptography/EIP712.sol";
 import {NexusDecisionLog} from "./NexusDecisionLog.sol";
+import {AgentIdentity} from "./AgentIdentity.sol";
 
 /**
  * @title RiskRouter
@@ -53,10 +54,17 @@ contract RiskRouter is EIP712 {
 
     IIdentityRegistry public immutable identityRegistry;
     NexusDecisionLog  public immutable decisionLog;
+    AgentIdentity     public immutable agentIdentity;
 
     mapping(uint256 agentId => AgentPolicy)   public policies;
     mapping(uint256 agentId => TradeRecord[]) public tradeHistory;
     mapping(uint256 agentId => address)       public agentOwners;
+
+    /// @notice Running aggregate of realized PnL (bps) per agent — O(1) drawdown reads.
+    mapping(uint256 agentId => int128)        public cumulativePnlBps;
+
+    /// @notice Trade count per (agentId, UTC-day bucket) — O(1) daily-limit reads.
+    mapping(uint256 agentId => mapping(uint256 dayBucket => uint16)) public tradesPerDay;
 
     // -------------------------------------------------------------------------
     // Events
@@ -107,6 +115,7 @@ contract RiskRouter is EIP712 {
     // -------------------------------------------------------------------------
 
     error OnlyOwner(uint256 agentId, address caller);
+    error OnlyCanonicalOwner(uint256 agentId, address caller, address expected);
     error OnlyAgentWallet(uint256 agentId, address caller);
     error AgentAlreadyRegistered(uint256 agentId);
     error AgentNotRegistered(uint256 agentId);
@@ -118,12 +127,15 @@ contract RiskRouter is EIP712 {
     // Constructor
     // -------------------------------------------------------------------------
 
-    constructor(address _identityRegistry, address _decisionLog)
+    constructor(address _identityRegistry, address _decisionLog, address _agentIdentity)
         EIP712("NexusRiskRouter", "1")
     {
-        if (_identityRegistry == address(0) || _decisionLog == address(0)) revert ZeroAddress();
+        if (_identityRegistry == address(0) || _decisionLog == address(0) || _agentIdentity == address(0)) {
+            revert ZeroAddress();
+        }
         identityRegistry = IIdentityRegistry(_identityRegistry);
         decisionLog      = NexusDecisionLog(_decisionLog);
+        agentIdentity    = AgentIdentity(_agentIdentity);
     }
 
     // -------------------------------------------------------------------------
@@ -165,6 +177,14 @@ contract RiskRouter is EIP712 {
         uint32  minSignalWeightBps
     ) external {
         if (policies[agentId].active) revert AgentAlreadyRegistered(agentId);
+
+        // Fail closed: only the canonical agent owner (as recorded in AgentIdentity at
+        // ERC-8004 registration time) may register a risk policy. This prevents an
+        // attacker from front-running registration for an agentId they do not own.
+        address canonicalOwner = agentIdentity.getOwner(agentId);
+        if (msg.sender != canonicalOwner) {
+            revert OnlyCanonicalOwner(agentId, msg.sender, canonicalOwner);
+        }
 
         agentOwners[agentId] = msg.sender;
         policies[agentId] = AgentPolicy({
@@ -292,35 +312,20 @@ contract RiskRouter is EIP712 {
             return (false, "Signal weight too concentrated");
         }
 
-        // Check 5: Daily trade count
-        uint256 today = (block.timestamp / 1 days) * 1 days;
-        uint8 todayCount = 0;
-        uint256 histLen = tradeHistory[agentId].length;
-        for (uint256 i = histLen; i > 0; i--) {
-            if (tradeHistory[agentId][i - 1].timestamp >= today) {
-                todayCount++;
-            } else {
-                break; // records are in chronological order
-            }
-        }
-        if (todayCount >= policy.maxDailyTradeCount) {
+        // Check 5: Daily trade count (O(1) via per-day bucket)
+        uint256 dayBucket = block.timestamp / 1 days;
+        if (tradesPerDay[agentId][dayBucket] >= policy.maxDailyTradeCount) {
             emit TradeRejected(agentId, intent.amountUsdScaled, intent.conviction, "Daily trade limit exceeded");
             return (false, "Daily trade limit exceeded");
         }
 
-        // Check 6: Drawdown (cumulative PnL)
-        if (histLen > 0) {
-            int128 cumulativePnL = 0;
-            for (uint256 i = 0; i < histLen; i++) {
-                cumulativePnL += tradeHistory[agentId][i].pnlBps;
-            }
-            if (cumulativePnL < -int128(int256(policy.maxDrawdownBps))) {
-                // Auto-pause the agent
-                policy.paused = true;
-                emit AgentPaused(agentId, "Max drawdown exceeded");
-                emit TradeRejected(agentId, intent.amountUsdScaled, intent.conviction, "Max drawdown exceeded");
-                return (false, "Max drawdown exceeded");
-            }
+        // Check 6: Drawdown (O(1) via running aggregate)
+        if (cumulativePnlBps[agentId] < -int128(int256(policy.maxDrawdownBps))) {
+            // Auto-pause the agent
+            policy.paused = true;
+            emit AgentPaused(agentId, "Max drawdown exceeded");
+            emit TradeRejected(agentId, intent.amountUsdScaled, intent.conviction, "Max drawdown exceeded");
+            return (false, "Max drawdown exceeded");
         }
 
         emit TradeApproved(agentId, intent.amountUsdScaled, intent.conviction, 0);
@@ -348,28 +353,15 @@ contract RiskRouter is EIP712 {
         if (conviction < policy.minConvictionThreshold) return (false, "Conviction below threshold");
         if (positionUSD > policy.maxPositionUSD) return (false, "Position exceeds max");
 
-        // Daily count check
-        uint256 today = (block.timestamp / 1 days) * 1 days;
-        uint8 todayCount = 0;
-        uint256 histLen = tradeHistory[agentId].length;
-        for (uint256 i = histLen; i > 0; i--) {
-            if (tradeHistory[agentId][i - 1].timestamp >= today) {
-                todayCount++;
-            } else {
-                break;
-            }
+        // Daily count check (O(1))
+        uint256 dayBucket = block.timestamp / 1 days;
+        if (tradesPerDay[agentId][dayBucket] >= policy.maxDailyTradeCount) {
+            return (false, "Daily trade limit exceeded");
         }
-        if (todayCount >= policy.maxDailyTradeCount) return (false, "Daily trade limit exceeded");
 
-        // Drawdown check
-        if (histLen > 0) {
-            int128 cumulativePnL = 0;
-            for (uint256 i = 0; i < histLen; i++) {
-                cumulativePnL += tradeHistory[agentId][i].pnlBps;
-            }
-            if (cumulativePnL < -int128(int256(policy.maxDrawdownBps))) {
-                return (false, "Max drawdown exceeded");
-            }
+        // Drawdown check (O(1))
+        if (cumulativePnlBps[agentId] < -int128(int256(policy.maxDrawdownBps))) {
+            return (false, "Max drawdown exceeded");
         }
 
         return (true, "");
@@ -401,13 +393,13 @@ contract RiskRouter is EIP712 {
             pnlBps:      pnlBps
         }));
 
-        // Check if this trade pushes us past drawdown cap — auto-pause if so
-        int128 cumulativePnL = 0;
-        uint256 histLen = tradeHistory[agentId].length;
-        for (uint256 i = 0; i < histLen; i++) {
-            cumulativePnL += tradeHistory[agentId][i].pnlBps;
-        }
-        if (cumulativePnL < -int128(int256(policies[agentId].maxDrawdownBps))) {
+        // Update O(1) running aggregates.
+        tradesPerDay[agentId][block.timestamp / 1 days] += 1;
+        int128 newCumulative = cumulativePnlBps[agentId] + pnlBps;
+        cumulativePnlBps[agentId] = newCumulative;
+
+        // Check if this trade pushes us past drawdown cap — auto-pause if so.
+        if (newCumulative < -int128(int256(policies[agentId].maxDrawdownBps))) {
             policies[agentId].paused = true;
             emit AgentPaused(agentId, "Max drawdown exceeded after trade");
         }
@@ -429,25 +421,14 @@ contract RiskRouter is EIP712 {
         return tradeHistory[agentId];
     }
 
-    /// @notice Get cumulative PnL for an agent in basis points
-    function getCumulativePnL(uint256 agentId) external view returns (int128 cumulativePnL) {
-        uint256 histLen = tradeHistory[agentId].length;
-        for (uint256 i = 0; i < histLen; i++) {
-            cumulativePnL += tradeHistory[agentId][i].pnlBps;
-        }
+    /// @notice Get cumulative PnL for an agent in basis points (O(1))
+    function getCumulativePnL(uint256 agentId) external view returns (int128) {
+        return cumulativePnlBps[agentId];
     }
 
-    /// @notice Get today's trade count for an agent
-    function getTodayTradeCount(uint256 agentId) external view returns (uint8 count) {
-        uint256 today = (block.timestamp / 1 days) * 1 days;
-        uint256 histLen = tradeHistory[agentId].length;
-        for (uint256 i = histLen; i > 0; i--) {
-            if (tradeHistory[agentId][i - 1].timestamp >= today) {
-                count++;
-            } else {
-                break;
-            }
-        }
+    /// @notice Get today's trade count for an agent (O(1))
+    function getTodayTradeCount(uint256 agentId) external view returns (uint16) {
+        return tradesPerDay[agentId][block.timestamp / 1 days];
     }
 
     /// @notice Check if an agent is currently paused
