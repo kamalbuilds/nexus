@@ -1,0 +1,18 @@
+{
+  "network": "mantle-sepolia",
+  "chainId": 5003,
+  "deployBlock": 39908623,
+  "contracts": {
+    "AgentIdentity": "0x35c3204f8BcC1ca4614F204f598084E1B3107Fb0",
+    "NexusDecisionLog": "0x4537B02dEF0Ab2b9A64E7043021c421c8634C570",
+    "NexusRouter": "0x59E38bb5eF0b4CD031D7426555814eDE02Eaf8E6",
+    "RiskRouter": "0x614dfAcB3a5A171B5B88C0770810dFE488C53cfe",
+    "ReputationHelper": "0x6665C6D68557c610CeCd75e4954D2F6D4b60534F",
+    "NexusWeightOracle": "0x1Ea02AB8D835D74062BD10cC8CeF2678ceA401fC",
+    "NexusLeaderboard": "0x7B21EB127E7B6830f30ee077028f34b68997D072"
+  },
+  "registries": {
+    "IdentityRegistry": "0x8004A818BFB912233c491871b3d84c89A494BD9e",
+    "ReputationRegistry": "0x8004B663056A597Dffe9eCcC1965A193B7388713"
+  }
+}
