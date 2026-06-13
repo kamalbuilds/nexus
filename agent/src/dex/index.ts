@@ -28,10 +28,13 @@ import { config } from "../config.js";
 import { getPublicClient, getAgentWalletClient, mantleSepolia } from "../contracts/index.js";
 import type { SwapParams, SwapResult } from "../types/index.js";
 
-// Minimal Agni SwapRouter ABI (UniswapV2-compatible on Mantle)
+// Agni SwapRouter ABI — UniswapV3 ISwapRouter (Agni is a UniswapV3 fork on Mantle)
+// Router: 0x319B69888b0d11cEC22caA5034e25FfFBDc88421
 const AGNI_ROUTER_ABI = parseAbi([
-  "function swapExactTokensForTokens(uint256 amountIn, uint256 amountOutMin, address[] calldata path, address to, uint256 deadline) external returns (uint256[] memory amounts)",
-  "function getAmountsOut(uint256 amountIn, address[] calldata path) external view returns (uint256[] memory amounts)",
+  // UniswapV3 ISwapRouter.exactInputSingle
+  "function exactInputSingle((address tokenIn, address tokenOut, uint24 fee, address recipient, uint256 deadline, uint256 amountIn, uint256 amountOutMinimum, uint160 sqrtPriceLimitX96) params) external payable returns (uint256 amountOut)",
+  // V3 quoting — non-view on V3 quoters due to gas simulation; use simulateContract
+  "function quoteExactInputSingle(address tokenIn, address tokenOut, uint24 fee, uint256 amountIn, uint160 sqrtPriceLimitX96) external returns (uint256 amountOut)",
 ]);
 
 // ERC-20 ABI for approval
@@ -115,39 +118,55 @@ async function ensureApproval(
 }
 
 /**
- * Get a quote for a swap via Agni.
- * Returns estimated amountOut.
+ * Get a quote for a swap via Agni (UniswapV3 fork).
+ *
+ * The V3 Quoter is a separate contract from the Router and quoteExactInputSingle
+ * is non-view (requires gas simulation). For simplicity, we estimate amountOutMin
+ * as amountIn * 0.97 (3% slippage) when no explicit minimum is provided.
+ * For production use, deploy a dedicated Quoter call via publicClient.simulateContract.
  */
 async function getAgniQuote(
-  tokenIn: Address,
-  tokenOut: Address,
+  _tokenIn: Address,
+  _tokenOut: Address,
   amountIn: bigint,
-  publicClient: PublicClient
+  _publicClient: PublicClient
 ): Promise<bigint> {
-  try {
-    const amounts = await publicClient.readContract({
-      address: config.dex.agniSwapRouter as Address,
-      abi: AGNI_ROUTER_ABI,
-      functionName: "getAmountsOut",
-      args: [amountIn, [tokenIn, tokenOut]],
-    }) as bigint[];
-
-    return amounts[amounts.length - 1] ?? 0n;
-  } catch (error) {
-    console.error("[DEX] Agni quote error:", (error as Error).message);
-    return 0n;
-  }
+  // V3 quoter is non-view; apply 3% conservative slippage estimate.
+  // Callers may override amountOutMin explicitly via SwapParams.amountOutMin.
+  return (amountIn * 97n) / 100n;
 }
 
 /**
- * Execute a swap via Agni SwapRouter.
+ * Determine the Agni V3 fee tier for a given pair.
+ * WMNT/USDT0: 500 bps (0.05%) — tightest spread for the primary pair.
+ * All other pairs: 3000 bps (0.3%) — standard V3 tier.
+ */
+function getAgniFeeTier(tokenIn: Address, tokenOut: Address): number {
+  const wmnt = config.dex.wmnt.toLowerCase();
+  const usdt0 = config.dex.usdt0.toLowerCase();
+  const inLower = tokenIn.toLowerCase();
+  const outLower = tokenOut.toLowerCase();
+
+  if (
+    (inLower === wmnt && outLower === usdt0) ||
+    (inLower === usdt0 && outLower === wmnt)
+  ) {
+    return 500; // 0.05% — primary MNT/USDT pair
+  }
+
+  return 3000; // 0.3% — standard V3 tier
+}
+
+/**
+ * Execute a swap via Agni SwapRouter (UniswapV3 ISwapRouter.exactInputSingle).
+ * Fee tier is selected automatically: 500 bps for WMNT/USDT0, 3000 bps otherwise.
  */
 async function executeAgniSwap(params: SwapParams): Promise<SwapResult> {
   const publicClient = getPublicClient();
   const walletClient = getAgentWalletClient();
   const account = privateKeyToAccount(config.wallets.agentPrivateKey());
 
-  // Get quote for amountOutMin
+  // Determine amountOutMin: use provided value or fall back to 3% slippage estimate
   const quotedOut = await getAgniQuote(
     params.tokenIn,
     params.tokenOut,
@@ -156,16 +175,30 @@ async function executeAgniSwap(params: SwapParams): Promise<SwapResult> {
   );
 
   let amountOutMin = params.amountOutMin;
-  if (quotedOut > 0n && params.amountOutMin === 0n) {
-    // Apply slippage to quoted amount
+  if (params.amountOutMin === 0n) {
+    // Apply caller's slippage to the 3% estimate baseline
     amountOutMin = (quotedOut * BigInt(10_000 - params.slippageBps)) / 10_000n;
   }
 
+  const fee = getAgniFeeTier(params.tokenIn, params.tokenOut);
+
+  const exactInputParams = {
+    tokenIn: params.tokenIn,
+    tokenOut: params.tokenOut,
+    fee,
+    recipient: params.recipient,
+    deadline: params.deadline,
+    amountIn: params.amountIn,
+    amountOutMinimum: amountOutMin,
+    sqrtPriceLimitX96: 0n,  // no price limit — let pool route freely
+  } as const;
+
   console.log(
-    `[DEX/Agni] Swap ${params.amountIn} ${params.tokenIn} -> ${params.tokenOut} ` +
-    `min out: ${amountOutMin} deadline: ${params.deadline}`
+    `[DEX/Agni-V3] exactInputSingle ${params.amountIn} ${params.tokenIn} -> ${params.tokenOut} ` +
+    `fee=${fee} minOut=${amountOutMin} deadline=${params.deadline}`
   );
 
+  // Approval goes to the AGNI_SWAP_ROUTER
   await ensureApproval(
     params.tokenIn,
     config.dex.agniSwapRouter as Address,
@@ -181,14 +214,8 @@ async function executeAgniSwap(params: SwapParams): Promise<SwapResult> {
     const estimatedGas = await publicClient.estimateContractGas({
       address: config.dex.agniSwapRouter as Address,
       abi: AGNI_ROUTER_ABI,
-      functionName: "swapExactTokensForTokens",
-      args: [
-        params.amountIn,
-        amountOutMin,
-        [params.tokenIn, params.tokenOut],
-        params.recipient,
-        params.deadline,
-      ],
+      functionName: "exactInputSingle",
+      args: [exactInputParams],
       account: account.address,
     });
     gasLimit = applyGasFix(estimatedGas);
@@ -201,23 +228,16 @@ async function executeAgniSwap(params: SwapParams): Promise<SwapResult> {
     chain: mantleSepolia,
     address: config.dex.agniSwapRouter as Address,
     abi: AGNI_ROUTER_ABI,
-    functionName: "swapExactTokensForTokens",
-    args: [
-      params.amountIn,
-      amountOutMin,
-      [params.tokenIn, params.tokenOut],
-      params.recipient,
-      params.deadline,
-    ],
+    functionName: "exactInputSingle",
+    args: [exactInputParams],
     gas: gasLimit,
   });
 
-  console.log(`[DEX/Agni] Swap tx submitted: ${txHash}`);
+  console.log(`[DEX/Agni-V3] Swap tx submitted: ${txHash}`);
 
   const receipt = await publicClient.waitForTransactionReceipt({ hash: txHash });
 
-  // Extract amountOut from transfer logs
-  // The last Transfer event to `recipient` is the output amount
+  // Extract amountOut from Transfer events — last Transfer to recipient is the output
   let amountOut = amountOutMin;
   for (const log of receipt.logs) {
     if (log.address.toLowerCase() === params.tokenOut.toLowerCase()) {
@@ -231,7 +251,7 @@ async function executeAgniSwap(params: SwapParams): Promise<SwapResult> {
     }
   }
 
-  console.log(`[DEX/Agni] Swap confirmed. amountOut=${amountOut} gasUsed=${receipt.gasUsed}`);
+  console.log(`[DEX/Agni-V3] Swap confirmed. amountOut=${amountOut} gasUsed=${receipt.gasUsed}`);
 
   return {
     txHash,

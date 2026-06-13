@@ -31,13 +31,21 @@ interface IFluxionV3Router {
 }
 
 interface IAgniSwapRouter {
-    function swapExactTokensForTokens(
-        uint256 amountIn,
-        uint256 amountOutMin,
-        address[] calldata path,
-        address to,
-        uint256 deadline
-    ) external returns (uint256[] memory amounts);
+    struct ExactInputSingleParams {
+        address tokenIn;
+        address tokenOut;
+        uint24  fee;
+        address recipient;
+        uint256 deadline;
+        uint256 amountIn;
+        uint256 amountOutMinimum;
+        uint160 sqrtPriceLimitX96;
+    }
+
+    function exactInputSingle(ExactInputSingleParams calldata params)
+        external
+        payable
+        returns (uint256 amountOut);
 }
 
 contract NexusRouter {
@@ -87,11 +95,11 @@ contract NexusRouter {
             return ("fluxion-v3", estimatedGas);
         }
 
-        // Default: Agni for other pairs
+        // Default: Agni V3 (UniswapV3 fork) for other pairs
         uint256 agniBaseGas  = 120_000;
         uint256 agniAdjusted = agniBaseGas * GAS_SAFETY_MULTIPLIER;
         estimatedGas = agniAdjusted > GAS_SAFETY_MIN ? agniAdjusted : GAS_SAFETY_MIN;
-        return ("agni", estimatedGas);
+        return ("agni-v3", estimatedGas);
     }
 
     /**
