@@ -87,8 +87,8 @@ contract NexusLeaderboard is INexusLeaderboard {
             uint256 agentId = agentIds[i];
 
             // Query ReputationRegistry for this agent's successRate
-            (int128 summaryValue, , uint64 feedbackCount,) = reputationRegistry.getSummary(
-                agentId, "successRate", "mantle-mainnet", 0, 1000
+            (uint64 feedbackCount, int128 summaryValue, ) = reputationRegistry.getSummary(
+                agentId, new address[](0), "successRate", "mantle-mainnet"
             );
 
             results[resultIdx] = AgentRank({
@@ -110,8 +110,8 @@ contract NexusLeaderboard is INexusLeaderboard {
     function getAgentRank(uint256 agentId) external view returns (AgentRank memory) {
         require(registeredAgents[agentId], "Agent not registered");
 
-        (int128 summaryValue, , uint64 feedbackCount,) = reputationRegistry.getSummary(
-            agentId, "successRate", "mantle-mainnet", 0, 1000
+        (uint64 feedbackCount, int128 summaryValue, ) = reputationRegistry.getSummary(
+            agentId, new address[](0), "successRate", "mantle-mainnet"
         );
 
         // Find rank (requires iterating through all agents — expensive in prod)
@@ -119,8 +119,8 @@ contract NexusLeaderboard is INexusLeaderboard {
         for (uint256 i = 0; i < agentIds.length; i++) {
             if (agentIds[i] == agentId) break;
 
-            (int128 otherSummaryValue, , ,) = reputationRegistry.getSummary(
-                agentIds[i], "successRate", "mantle-mainnet", 0, 1000
+            (, int128 otherSummaryValue, ) = reputationRegistry.getSummary(
+                agentIds[i], new address[](0), "successRate", "mantle-mainnet"
             );
 
             if (otherSummaryValue > summaryValue) {

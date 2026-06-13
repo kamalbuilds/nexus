@@ -13,15 +13,27 @@ import {IIdentityRegistry, IReputationRegistry} from "../src/interfaces/IERC8004
 // ---------------------------------------------------------------------------
 contract MockIdentityRegistry is IIdentityRegistry {
     mapping(uint256 => address) private _wallets;
-    mapping(uint256 => string)  private _metadata;
+    mapping(uint256 => mapping(string => bytes)) private _metadataMap;
     uint256 private _nextId = 1;
 
     function register(
-        string memory metadataURI,
-        MetadataAttribute[] calldata
+        string memory agentURI,
+        MetadataEntry[] calldata entries
     ) external returns (uint256 agentId) {
         agentId = _nextId++;
-        _metadata[agentId] = metadataURI;
+        _metadataMap[agentId]["agentURI"] = bytes(agentURI);
+        for (uint256 i = 0; i < entries.length; i++) {
+            _metadataMap[agentId][entries[i].metadataKey] = entries[i].metadataValue;
+        }
+    }
+
+    function register(string memory agentURI) external returns (uint256 agentId) {
+        agentId = _nextId++;
+        _metadataMap[agentId]["agentURI"] = bytes(agentURI);
+    }
+
+    function register() external returns (uint256 agentId) {
+        agentId = _nextId++;
     }
 
     function setAgentWallet(
@@ -37,8 +49,20 @@ contract MockIdentityRegistry is IIdentityRegistry {
         return _wallets[agentId];
     }
 
-    function getMetadata(uint256 agentId) external view returns (string memory) {
-        return _metadata[agentId];
+    function setMetadata(
+        uint256 agentId,
+        string calldata metadataKey,
+        bytes calldata metadataValue
+    ) external {
+        _metadataMap[agentId][metadataKey] = metadataValue;
+    }
+
+    function getMetadata(uint256 agentId, string calldata metadataKey)
+        external
+        view
+        returns (bytes memory)
+    {
+        return _metadataMap[agentId][metadataKey];
     }
 
     // Test helper: set wallet directly without sig
@@ -63,7 +87,7 @@ contract MockReputationRegistry is IReputationRegistry {
     function giveFeedback(
         uint256 agentId,
         int128  value,
-        uint64, // valueDecimals
+        uint8,  // valueDecimals
         string calldata tag1,
         string calldata, // tag2
         string calldata, // endpoint
@@ -80,12 +104,11 @@ contract MockReputationRegistry is IReputationRegistry {
 
     function getSummary(
         uint256,
+        address[] calldata,
         string calldata,
-        string calldata,
-        uint64,
-        uint64
-    ) external pure returns (int128, int128, uint64, uint64) {
-        return (0, 0, 0, 0);
+        string calldata
+    ) external pure returns (uint64, int128, uint8) {
+        return (0, 0, 0);
     }
 
     function getFeedbackCount() external view returns (uint256) {
@@ -641,11 +664,11 @@ contract NexusDecisionLogTest is Test {
     // -----------------------------------------------------------------------
 
     function test_AgentIdentity_RegisterAgent() public {
-        IIdentityRegistry.MetadataAttribute[] memory attrs =
-            new IIdentityRegistry.MetadataAttribute[](1);
-        attrs[0] = IIdentityRegistry.MetadataAttribute({
-            key:   "strategy",
-            value: abi.encode("multi-oracle-debate")
+        IIdentityRegistry.MetadataEntry[] memory attrs =
+            new IIdentityRegistry.MetadataEntry[](1);
+        attrs[0] = IIdentityRegistry.MetadataEntry({
+            metadataKey:   "strategy",
+            metadataValue: abi.encode("multi-oracle-debate")
         });
 
         uint256 newAgentId = agentIdentity.registerAgent(

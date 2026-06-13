@@ -44,7 +44,7 @@ contract AgentIdentity {
     event AgentRegistered(
         uint256 indexed agentId,
         address indexed owner,
-        string metadataURI
+        string agentURI
     );
 
     event AgentWalletAssigned(
@@ -80,21 +80,21 @@ contract AgentIdentity {
     /**
      * @notice Register a new NEXUS agent on the ERC-8004 IdentityRegistry.
      *
-     * @param metadataURI    IPFS or HTTPS URI pointing to ERC-8004 agent JSON
-     * @param attributes     Key-value metadata attributes (e.g. strategy, backtestHash)
-     * @return agentId       The uint256 identity ID minted by the registry
+     * @param agentURI   IPFS or HTTPS URI pointing to ERC-8004 agent JSON
+     * @param metadata   Key-value metadata entries (e.g. strategy, backtestHash)
+     * @return agentId   The uint256 identity ID minted by the registry
      *
      * The caller becomes the owner of this agentId and may later call
      * `assignAgentWallet` to delegate a hot signing key.
      */
     function registerAgent(
-        string calldata metadataURI,
-        IIdentityRegistry.MetadataAttribute[] calldata attributes
+        string calldata agentURI,
+        IIdentityRegistry.MetadataEntry[] calldata metadata
     ) external returns (uint256 agentId) {
-        agentId = identityRegistry.register(metadataURI, attributes);
+        agentId = identityRegistry.register(agentURI, metadata);
         agentOwners[agentId] = msg.sender;
         registered[agentId] = true;
-        emit AgentRegistered(agentId, msg.sender, metadataURI);
+        emit AgentRegistered(agentId, msg.sender, agentURI);
     }
 
     /**
@@ -144,9 +144,9 @@ contract AgentIdentity {
     }
 
     /**
-     * @notice Return the ERC-8004 metadata URI for an agentId.
+     * @notice Return the ERC-8004 agent URI stored under the "agentURI" metadata key.
      */
     function getMetadataURI(uint256 agentId) external view returns (string memory) {
-        return identityRegistry.getMetadata(agentId);
+        return string(identityRegistry.getMetadata(agentId, "agentURI"));
     }
 }

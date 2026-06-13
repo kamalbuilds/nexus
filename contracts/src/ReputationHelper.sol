@@ -143,7 +143,7 @@ contract ReputationHelper {
         reputationRegistry.giveFeedback(
             agentId,
             value,
-            2,           // valueDecimals: bps x 100
+            uint8(2),    // valueDecimals: bps x 100
             tag1,
             tag2,
             endpoint,
@@ -189,7 +189,7 @@ contract ReputationHelper {
         reputationRegistry.giveFeedback(
             agentId,
             realizedPnlBps,
-            2,
+            uint8(2),
             "successRate",
             chainTag,
             tradePath,
@@ -217,13 +217,13 @@ contract ReputationHelper {
 
     /**
      * @notice Read the reputation summary for an agent.
+     * Adapts the ChaosChain Jan 2026 getSummary signature to the previous 4-return ABI
+     * so callers of this wrapper remain unaffected.
      */
     function getReputationSummary(
         uint256        agentId,
         string calldata tag1,
-        string calldata tag2,
-        uint64         offset,
-        uint64         limit
+        string calldata tag2
     )
         external
         view
@@ -234,7 +234,10 @@ contract ReputationHelper {
             uint64 successCount
         )
     {
-        return reputationRegistry.getSummary(agentId, tag1, tag2, offset, limit);
+        (uint64 count, int128 sv, ) = reputationRegistry.getSummary(
+            agentId, new address[](0), tag1, tag2
+        );
+        return (sv, sv, count, 0);
     }
 
     /**

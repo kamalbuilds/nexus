@@ -405,7 +405,7 @@ contract NexusDecisionLog is EIP712 {
         reputationRegistry.giveFeedback(
             agentId,
             score,                                             // int128 value in bps
-            2,                                                 // valueDecimals: bps x 100
+            uint8(2),                                          // valueDecimals: bps x 100
             "successRate",                                     // tag1: standard NEXUS tag
             "mantle-sepolia",                                  // tag2: chain context
             string(abi.encodePacked("/trade/", _uint64ToHex(seq))), // endpoint
