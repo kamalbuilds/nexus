@@ -5,101 +5,97 @@ import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 
 /**
  * @title NexusRouter
- * @notice DEX abstraction layer routing swaps to Fluxion V3 or Agni based on pair
+ * @notice On-chain DEX routing oracle. Given a pair, it returns which venue the agent
+ *         should route through and a gas-safe limit, and (via routeSwap) emits an
+ *         on-chain SwapRouted event so the routing decision is independently auditable.
  *
- * Gas fix from ElfaQuant research: Fluxion QuoterV2 underestimates gas due to missing ~40k
- * for transferFrom callback. Always use: max(quotedGas × 3, 300_000)
+ * This contract does NOT custody funds or execute the swap itself; the agent performs
+ * the actual writeContract against the chosen venue. Keeping the venue/gas decision
+ * on-chain gives the /proof explorer a verifiable record of how each trade was routed.
  *
- * This contract does NOT execute swaps directly; it validates routes and returns data
- * for the agent to execute via viem writeContract with full gas accounting.
+ * Venue and token addresses are NOT hardcoded: they are set per network at deploy time
+ * (the same contract source works on Mantle mainnet 5000 and Sepolia 5003).
+ *
+ * Gas fix from ElfaQuant research: the Mantle DEX QuoterV2 underestimates gas due to a
+ * missing ~40k for the transferFrom callback. Always use: max(quotedGas * 3, 300_000).
  */
 
-interface IFluxionV3Router {
-    struct ExactInputSingleParams {
-        bytes32 poolKey;
-        address tokenIn;
-        address tokenOut;
-        uint256 amountIn;
-        uint160 sqrtPriceX96Limit;
-        uint256 deadline;
-    }
-
-    function exactInputSingle(ExactInputSingleParams calldata params)
-        external
-        payable
-        returns (uint256 amountOut);
-}
-
-interface IAgniSwapRouter {
-    struct ExactInputSingleParams {
-        address tokenIn;
-        address tokenOut;
-        uint24  fee;
-        address recipient;
-        uint256 deadline;
-        uint256 amountIn;
-        uint256 amountOutMinimum;
-        uint160 sqrtPriceLimitX96;
-    }
-
-    function exactInputSingle(ExactInputSingleParams calldata params)
-        external
-        payable
-        returns (uint256 amountOut);
-}
-
 contract NexusRouter {
-    // Mainnet Mantle addresses
-    address public constant FLUXION_V3_ROUTER = 0x5628a59dF0ECAC3f3171f877A94bEb26BA6DFAa0;
-    address public constant AGNI_SWAP_ROUTER = 0x319B69888b0d11cEC22caA5034e25FfFBDc88421;
-    address public constant WMNT = 0x78c1b0C915c4FAA5FffA6CAbf0219DA63d7f4cb8;
-    address public constant USDT0 = 0x779Ded0c9e1022225f8E0630b35a9b54bE713736;
+    // Venue + token addresses, parameterized per network at deploy time.
+    address public immutable merchantMoeRouter; // MNT/USDT primary venue
+    address public immutable agniSwapRouter;    // default venue (UniswapV3 fork)
+    address public immutable wmnt;
+    address public immutable usdt0;
 
     // Gas safety constant (ElfaQuant discovery)
     uint256 public constant GAS_SAFETY_MULTIPLIER = 3;
     uint256 public constant GAS_SAFETY_MIN = 300_000;
 
+    error ZeroAddress();
+
     event SwapRouted(
         address indexed tokenIn,
         address indexed tokenOut,
         uint256 amountIn,
-        string router,
+        string  venue,
+        address venueRouter,
         uint256 estimatedGas
     );
 
-    event SwapExecuted(
-        address indexed tokenIn,
-        address indexed tokenOut,
-        uint256 amountIn,
-        uint256 amountOut,
-        string router
-    );
+    constructor(
+        address _merchantMoeRouter,
+        address _agniSwapRouter,
+        address _wmnt,
+        address _usdt0
+    ) {
+        if (
+            _merchantMoeRouter == address(0) ||
+            _agniSwapRouter == address(0) ||
+            _wmnt == address(0) ||
+            _usdt0 == address(0)
+        ) revert ZeroAddress();
+        merchantMoeRouter = _merchantMoeRouter;
+        agniSwapRouter    = _agniSwapRouter;
+        wmnt              = _wmnt;
+        usdt0             = _usdt0;
+    }
 
     /**
-     * @notice Route a swap to the appropriate DEX
+     * @notice Route a swap to the appropriate DEX (view).
      * Strategy:
-     * - MNT/USDT pair -> Fluxion V3 (best liquidity for this pair)
-     * - Large-cap pairs (USDT/USDC, etc) -> Agni
+     * - MNT/USDT pair -> Merchant Moe (best native liquidity)
+     * - all other pairs -> Agni (UniswapV3 fork)
+     * @return venue        Human-readable venue label
+     * @return venueRouter  The concrete router address the agent should call
+     * @return estimatedGas Gas-safe limit (ElfaQuant fix applied)
      */
-    function getSwapRoute(address tokenIn, address tokenOut, uint256 amountIn)
-        external
+    function getSwapRoute(address tokenIn, address tokenOut, uint256 /*amountIn*/)
+        public
         view
-        returns (string memory router, uint256 estimatedGas)
+        returns (string memory venue, address venueRouter, uint256 estimatedGas)
     {
-        // MNT/USDT -> Fluxion V3
-        if ((tokenIn == WMNT && tokenOut == USDT0) || (tokenIn == USDT0 && tokenOut == WMNT)) {
-            // Estimated gas including callback: 150k baseline + buffer
-            uint256 fluxionBaseGas    = 150_000;
-            uint256 fluxionAdjusted   = fluxionBaseGas * GAS_SAFETY_MULTIPLIER;
-            estimatedGas = fluxionAdjusted > GAS_SAFETY_MIN ? fluxionAdjusted : GAS_SAFETY_MIN;
-            return ("fluxion-v3", estimatedGas);
+        if ((tokenIn == wmnt && tokenOut == usdt0) || (tokenIn == usdt0 && tokenOut == wmnt)) {
+            uint256 adjusted = 150_000 * GAS_SAFETY_MULTIPLIER;
+            estimatedGas = adjusted > GAS_SAFETY_MIN ? adjusted : GAS_SAFETY_MIN;
+            return ("merchant-moe", merchantMoeRouter, estimatedGas);
         }
 
-        // Default: Agni V3 (UniswapV3 fork) for other pairs
-        uint256 agniBaseGas  = 120_000;
-        uint256 agniAdjusted = agniBaseGas * GAS_SAFETY_MULTIPLIER;
+        uint256 agniAdjusted = 120_000 * GAS_SAFETY_MULTIPLIER;
         estimatedGas = agniAdjusted > GAS_SAFETY_MIN ? agniAdjusted : GAS_SAFETY_MIN;
-        return ("agni-v3", estimatedGas);
+        return ("agni", agniSwapRouter, estimatedGas);
+    }
+
+    /**
+     * @notice Resolve a route AND emit an on-chain SwapRouted event for auditability.
+     * The agent calls this immediately before executing the swap so the venue choice is
+     * provable on Mantlescan. Returns the same data as getSwapRoute.
+     */
+    function routeSwap(address tokenIn, address tokenOut, uint256 amountIn)
+        external
+        returns (string memory venue, address venueRouter, uint256 estimatedGas)
+    {
+        (venue, venueRouter, estimatedGas) = getSwapRoute(tokenIn, tokenOut, amountIn);
+        emit SwapRouted(tokenIn, tokenOut, amountIn, venue, venueRouter, estimatedGas);
     }
 
     /**

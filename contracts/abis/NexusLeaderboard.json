@@ -31,6 +31,19 @@
   },
   {
     "type": "function",
+    "name": "chainTag",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "string",
+        "internalType": "string"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "getAgentRank",
     "inputs": [
       {

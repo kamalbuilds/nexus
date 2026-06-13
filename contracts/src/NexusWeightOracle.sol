@@ -12,7 +12,29 @@ pragma solidity ^0.8.25;
  * most to profitable trades.
  */
 
+import {IIdentityRegistry} from "./interfaces/IERC8004Identity.sol";
+
 contract NexusWeightOracle {
+    /// @notice Canonical ERC-8004 identity registry used to resolve each agent's hot wallet.
+    IIdentityRegistry public immutable identityRegistry;
+
+    error ZeroAddress();
+    error AlreadyInitialized(uint256 agentId);
+    error NotInitialized(uint256 agentId);
+    error OnlyAgentWallet(uint256 agentId, address caller);
+
+    constructor(address _identityRegistry) {
+        if (_identityRegistry == address(0)) revert ZeroAddress();
+        identityRegistry = IIdentityRegistry(_identityRegistry);
+    }
+
+    /// @notice Only the agent's registered hot wallet may mutate that agent's weights.
+    modifier onlyAgentWallet(uint256 agentId) {
+        address wallet = identityRegistry.getAgentWallet(agentId);
+        if (msg.sender != wallet) revert OnlyAgentWallet(agentId, msg.sender);
+        _;
+    }
+
     struct SignalWeights {
         uint32 alloraWeight;
         uint32 nansenWeight;
@@ -55,8 +77,8 @@ contract NexusWeightOracle {
     /**
      * @notice Initialize weights for an agent (equal distribution by default)
      */
-    function initializeWeights(uint256 agentId) external {
-        require(weights[agentId].lastUpdateTime == 0, "Already initialized");
+    function initializeWeights(uint256 agentId) external onlyAgentWallet(agentId) {
+        if (weights[agentId].lastUpdateTime != 0) revert AlreadyInitialized(agentId);
 
         weights[agentId] = SignalWeights({
             alloraWeight: 3333, // 1/3 each (out of 10000)
@@ -88,9 +110,9 @@ contract NexusWeightOracle {
         bool nansenCorrect,
         bool elfaCorrect,
         int128 realizedPnlBps
-    ) external {
+    ) external onlyAgentWallet(agentId) {
         SignalWeights storage w = weights[agentId];
-        require(w.lastUpdateTime != 0, "Weights not initialized");
+        if (w.lastUpdateTime == 0) revert NotInitialized(agentId);
 
         // Record accuracy for this trade
         tradeAccuracy[agentId][tradeId] = SignalAccuracy({

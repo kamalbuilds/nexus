@@ -1,29 +1,29 @@
 [
   {
-    "type": "function",
-    "name": "AGNI_SWAP_ROUTER",
-    "inputs": [],
-    "outputs": [
+    "type": "constructor",
+    "inputs": [
       {
-        "name": "",
+        "name": "_merchantMoeRouter",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "_agniSwapRouter",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "_wmnt",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "_usdt0",
         "type": "address",
         "internalType": "address"
       }
     ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "FLUXION_V3_ROUTER",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "address",
-        "internalType": "address"
-      }
-    ],
-    "stateMutability": "view"
+    "stateMutability": "nonpayable"
   },
   {
     "type": "function",
@@ -53,20 +53,7 @@
   },
   {
     "type": "function",
-    "name": "USDT0",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "address",
-        "internalType": "address"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "WMNT",
+    "name": "agniSwapRouter",
     "inputs": [],
     "outputs": [
       {
@@ -111,6 +98,58 @@
         "internalType": "address"
       },
       {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "venue",
+        "type": "string",
+        "internalType": "string"
+      },
+      {
+        "name": "venueRouter",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "estimatedGas",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "merchantMoeRouter",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "routeSwap",
+    "inputs": [
+      {
+        "name": "tokenIn",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "tokenOut",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
         "name": "amountIn",
         "type": "uint256",
         "internalType": "uint256"
@@ -118,14 +157,32 @@
     ],
     "outputs": [
       {
-        "name": "router",
+        "name": "venue",
         "type": "string",
         "internalType": "string"
+      },
+      {
+        "name": "venueRouter",
+        "type": "address",
+        "internalType": "address"
       },
       {
         "name": "estimatedGas",
         "type": "uint256",
         "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "usdt0",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "address"
       }
     ],
     "stateMutability": "view"
@@ -155,41 +212,17 @@
     "stateMutability": "pure"
   },
   {
-    "type": "event",
-    "name": "SwapExecuted",
-    "inputs": [
+    "type": "function",
+    "name": "wmnt",
+    "inputs": [],
+    "outputs": [
       {
-        "name": "tokenIn",
+        "name": "",
         "type": "address",
-        "indexed": true,
         "internalType": "address"
-      },
-      {
-        "name": "tokenOut",
-        "type": "address",
-        "indexed": true,
-        "internalType": "address"
-      },
-      {
-        "name": "amountIn",
-        "type": "uint256",
-        "indexed": false,
-        "internalType": "uint256"
-      },
-      {
-        "name": "amountOut",
-        "type": "uint256",
-        "indexed": false,
-        "internalType": "uint256"
-      },
-      {
-        "name": "router",
-        "type": "string",
-        "indexed": false,
-        "internalType": "string"
       }
     ],
-    "anonymous": false
+    "stateMutability": "view"
   },
   {
     "type": "event",
@@ -214,10 +247,16 @@
         "internalType": "uint256"
       },
       {
-        "name": "router",
+        "name": "venue",
         "type": "string",
         "indexed": false,
         "internalType": "string"
+      },
+      {
+        "name": "venueRouter",
+        "type": "address",
+        "indexed": false,
+        "internalType": "address"
       },
       {
         "name": "estimatedGas",
@@ -227,5 +266,10 @@
       }
     ],
     "anonymous": false
+  },
+  {
+    "type": "error",
+    "name": "ZeroAddress",
+    "inputs": []
   }
 ]

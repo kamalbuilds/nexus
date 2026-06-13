@@ -52,6 +52,15 @@ contract NexusLeaderboard is INexusLeaderboard {
     }
 
     /**
+     * @notice Canonical chain context tag derived from the active chainId.
+     * Must match NexusDecisionLog.chainTag() so reputation posted there is read here.
+     *   5000 -> "mantle-mainnet", anything else -> "mantle-sepolia".
+     */
+    function chainTag() public view returns (string memory) {
+        return block.chainid == 5000 ? "mantle-mainnet" : "mantle-sepolia";
+    }
+
+    /**
      * @notice Register an agent to the leaderboard
      * The agent must already be registered on ERC-8004 ReputationRegistry
      * and have at least one trade outcome recorded
@@ -77,28 +86,48 @@ contract NexusLeaderboard is INexusLeaderboard {
         view
         returns (AgentRank[] memory)
     {
-        require(offset + limit <= agentIds.length, "Invalid range");
+        uint256 total = agentIds.length;
 
-        AgentRank[] memory results = new AgentRank[](limit);
-        uint256 resultIdx = 0;
+        // Fresh deploy / out-of-range offset: return an empty array instead of reverting.
+        if (total == 0 || offset >= total) {
+            return new AgentRank[](0);
+        }
 
-        // Collect success rates for the requested range
-        for (uint256 i = offset; i < offset + limit; i++) {
-            uint256 agentId = agentIds[i];
+        // Clamp the window to what actually exists.
+        uint256 end = offset + limit;
+        if (end > total) end = total;
+        uint256 count = end - offset;
+        string memory tag = chainTag();
 
-            // Query ReputationRegistry for this agent's successRate
+        // Materialize the requested window with their on-chain summaries.
+        AgentRank[] memory results = new AgentRank[](count);
+        for (uint256 i = 0; i < count; i++) {
+            uint256 agentId = agentIds[offset + i];
             (uint64 feedbackCount, int128 summaryValue, ) = reputationRegistry.getSummary(
-                agentId, new address[](0), "successRate", "mantle-mainnet"
+                agentId, new address[](0), "successRate", tag
             );
-
-            results[resultIdx] = AgentRank({
+            results[i] = AgentRank({
                 agentId: agentId,
                 successRateBps: summaryValue,
                 tradeCount: feedbackCount,
-                rank: offset + resultIdx + 1
+                rank: 0
             });
+        }
 
-            resultIdx++;
+        // Sort the window by successRateBps descending (selection sort; leaderboards are small).
+        for (uint256 i = 0; i < count; i++) {
+            uint256 best = i;
+            for (uint256 j = i + 1; j < count; j++) {
+                if (results[j].successRateBps > results[best].successRateBps) {
+                    best = j;
+                }
+            }
+            if (best != i) {
+                AgentRank memory tmp = results[i];
+                results[i] = results[best];
+                results[best] = tmp;
+            }
+            results[i].rank = offset + i + 1;
         }
 
         return results;
@@ -111,7 +140,7 @@ contract NexusLeaderboard is INexusLeaderboard {
         require(registeredAgents[agentId], "Agent not registered");
 
         (uint64 feedbackCount, int128 summaryValue, ) = reputationRegistry.getSummary(
-            agentId, new address[](0), "successRate", "mantle-mainnet"
+            agentId, new address[](0), "successRate", chainTag()
         );
 
         // Find rank (requires iterating through all agents — expensive in prod)
