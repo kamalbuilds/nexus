@@ -34,21 +34,36 @@ contract NexusLeaderboard is INexusLeaderboard {
     IReputationRegistry public reputationRegistry;
     address public registryOwner;
 
+    /// @notice The contract that posts feedback to the ReputationRegistry (NexusDecisionLog).
+    /// The ERC-8004 ReputationRegistry.getSummary requires clientAddresses to be non-empty;
+    /// this is the canonical feedback provider that has called giveFeedback for NEXUS agents.
+    address public feedbackProvider;
+
     mapping(uint256 agentId => bool) public registeredAgents;
     uint256[] public agentIds;
 
     event AgentJoinedLeaderboard(uint256 indexed agentId);
     event RegistryUpdated(address indexed newRegistry);
+    event FeedbackProviderUpdated(address indexed newProvider);
 
     modifier onlyOwner() {
         require(msg.sender == registryOwner, "Only owner");
         _;
     }
 
-    constructor(address _reputationRegistry) {
+    constructor(address _reputationRegistry, address _feedbackProvider) {
         require(_reputationRegistry != address(0), "Invalid registry");
+        require(_feedbackProvider != address(0), "Invalid feedback provider");
         reputationRegistry = IReputationRegistry(_reputationRegistry);
+        feedbackProvider = _feedbackProvider;
         registryOwner = msg.sender;
+    }
+
+    /// @dev Build the clientAddresses array required by ERC-8004 getSummary.
+    function _clientAddresses() internal view returns (address[] memory) {
+        address[] memory arr = new address[](1);
+        arr[0] = feedbackProvider;
+        return arr;
     }
 
     /**
@@ -104,7 +119,7 @@ contract NexusLeaderboard is INexusLeaderboard {
         for (uint256 i = 0; i < count; i++) {
             uint256 agentId = agentIds[offset + i];
             (uint64 feedbackCount, int128 summaryValue, ) = reputationRegistry.getSummary(
-                agentId, new address[](0), "successRate", tag
+                agentId, _clientAddresses(), "successRate", tag
             );
             results[i] = AgentRank({
                 agentId: agentId,
@@ -140,7 +155,7 @@ contract NexusLeaderboard is INexusLeaderboard {
         require(registeredAgents[agentId], "Agent not registered");
 
         (uint64 feedbackCount, int128 summaryValue, ) = reputationRegistry.getSummary(
-            agentId, new address[](0), "successRate", chainTag()
+            agentId, _clientAddresses(), "successRate", chainTag()
         );
 
         // Find rank (requires iterating through all agents — expensive in prod)
@@ -149,7 +164,7 @@ contract NexusLeaderboard is INexusLeaderboard {
             if (agentIds[i] == agentId) break;
 
             (, int128 otherSummaryValue, ) = reputationRegistry.getSummary(
-                agentIds[i], new address[](0), "successRate", "mantle-mainnet"
+                agentIds[i], _clientAddresses(), "successRate", chainTag()
             );
 
             if (otherSummaryValue > summaryValue) {
@@ -165,6 +180,13 @@ contract NexusLeaderboard is INexusLeaderboard {
         require(newRegistry != address(0), "Invalid registry");
         reputationRegistry = IReputationRegistry(newRegistry);
         emit RegistryUpdated(newRegistry);
+    }
+
+    /// @notice Update the feedback provider address (owner only)
+    function setFeedbackProvider(address newProvider) external onlyOwner {
+        require(newProvider != address(0), "Invalid provider");
+        feedbackProvider = newProvider;
+        emit FeedbackProviderUpdated(newProvider);
     }
 
     /// @notice Get total number of registered agents

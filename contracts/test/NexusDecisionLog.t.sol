@@ -188,7 +188,7 @@ contract NexusDecisionLogTest is Test {
         );
 
         weightOracle = new NexusWeightOracle(address(identityRegistry));
-        leaderboard  = new NexusLeaderboard(address(reputationRegistry));
+        leaderboard  = new NexusLeaderboard(address(reputationRegistry), address(decisionLog));
 
         // Capture domain separator for signature construction
         domainSep = decisionLog.domainSeparator();
