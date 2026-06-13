@@ -101,13 +101,14 @@ SIGNAL_ATTRIBUTION: Allora [X]% | Nansen [Y]% | Elfa [Z]% (sum = 100)`;
         try {
           send(JSON.stringify({ role: "system", content: marketContext, ts: Date.now() }));
 
-          // Bull analyst
+          // Bull analyst — capture text at outer scope so referee can use it
           send(JSON.stringify({ role: "bull_start", content: "Bull Analyst deliberating...", ts: Date.now() }));
           const bullRes = await callLLM(BULL_MODEL, bullSystem, marketContext, false);
+          let capturedBullText = "Bull case unavailable";
           if (bullRes.ok) {
             const bullData = await bullRes.json();
-            const bullText = bullData.choices?.[0]?.message?.content ?? "";
-            send(JSON.stringify({ role: "bull", content: bullText, model: BULL_MODEL, ts: Date.now() }));
+            capturedBullText = bullData.choices?.[0]?.message?.content ?? "";
+            send(JSON.stringify({ role: "bull", content: capturedBullText, model: BULL_MODEL, ts: Date.now() }));
           } else {
             send(JSON.stringify({ role: "bull_error", content: `Bull analyst error: ${bullRes.status}`, ts: Date.now() }));
           }
@@ -120,11 +121,9 @@ SIGNAL_ATTRIBUTION: Allora [X]% | Nansen [Y]% | Elfa [Z]% (sum = 100)`;
             const bearText = bearData.choices?.[0]?.message?.content ?? "";
             send(JSON.stringify({ role: "bear", content: bearText, model: BEAR_MODEL, ts: Date.now() }));
 
-            // Referee (needs bull + bear context)
-            const bullText2 =
-              bearData.choices?.[0]?.message?.content ?? "Bull case unavailable";
+            // Referee uses capturedBullText (the real bull case) and bearText
             send(JSON.stringify({ role: "referee_start", content: "Referee synthesizing...", ts: Date.now() }));
-            const refereePrompt = `Market context:\n${marketContext}\n\nBull Analyst:\n${bullText2}\n\nBear Analyst:\n${bearText}\n\nSynthesize the above debate into a final conviction.`;
+            const refereePrompt = `Market context:\n${marketContext}\n\nBull Analyst:\n${capturedBullText}\n\nBear Analyst:\n${bearText}\n\nSynthesize the above debate into a final conviction.`;
             const refRes = await callLLM(REFEREE_MODEL, refereeSystem, refereePrompt, false);
             if (refRes.ok) {
               const refData = await refRes.json();

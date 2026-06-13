@@ -24,5 +24,7 @@ dist/
 lib/
 lib/forge-std
 lib/openzeppelin*
+# Foundry lib/ is ignored above, but web/lib/ must be tracked
+!web/lib/
 node_modules/
 out/

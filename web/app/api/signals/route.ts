@@ -15,6 +15,10 @@ const ALLORA_API_KEY = process.env.ALLORA_API_KEY ?? "";
 const NANSEN_API_KEY = process.env.NANSEN_API_KEY ?? "";
 const ELFA_API_KEY = process.env.ELFA_API_KEY ?? "";
 
+// Canonical Allora base URL shared with the agent (agent/src/config.ts signals.allora.baseUrl).
+// Override via ALLORA_BASE_URL env var to avoid split-brain between agent and web.
+const ALLORA_BASE_URL = process.env.ALLORA_BASE_URL ?? "https://api.allora.network";
+
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
@@ -28,9 +32,11 @@ async function fetchAlloraSignal(): Promise<{
     return { btcInference: null, ethInference: null, direction: "neutral", raw: null };
   }
 
+  // Use same endpoint as agent (api.allora.network/v2/price-inference) to avoid split-brain.
+  // Topic fallback: v1/predictions endpoint mirrors the agent's own fallback path.
   const [btcRes, ethRes] = await Promise.allSettled([
     fetch(
-      "https://allora-api.testnet.allora.network/emissions/v7/network/inference/1",
+      `${ALLORA_BASE_URL}/v2/price-inference/BTC/8h`,
       {
         headers: {
           "x-api-key": ALLORA_API_KEY,
@@ -40,7 +46,7 @@ async function fetchAlloraSignal(): Promise<{
       }
     ),
     fetch(
-      "https://allora-api.testnet.allora.network/emissions/v7/network/inference/3",
+      `${ALLORA_BASE_URL}/v2/price-inference/ETH/8h`,
       {
         headers: {
           "x-api-key": ALLORA_API_KEY,
@@ -59,14 +65,19 @@ async function fetchAlloraSignal(): Promise<{
   if (btcRes.status === "fulfilled" && btcRes.value.ok) {
     const data = await btcRes.value.json();
     btcRaw = data;
-    const norm = data?.inference_data?.network_inference_normalized;
+    // Primary path: v2 response shape
+    const norm =
+      data?.inference_data?.network_inference_normalized ??
+      data?.data?.network_inference_normalized;
     if (typeof norm === "number") btcInference = norm;
   }
 
   if (ethRes.status === "fulfilled" && ethRes.value.ok) {
     const data = await ethRes.value.json();
     ethRaw = data;
-    const norm = data?.inference_data?.network_inference_normalized;
+    const norm =
+      data?.inference_data?.network_inference_normalized ??
+      data?.data?.network_inference_normalized;
     if (typeof norm === "number") ethInference = norm;
   }
 

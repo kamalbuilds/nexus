@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { Card, CardHeader, CardTitle, CardContent } from "./ui/card";
 import { Badge } from "./ui/badge";
+import { useWeightOracle } from "../lib/hooks/useWeightOracle";
+import { NEXUS_AGENT_ID } from "../lib/contracts";
 
 type SignalData = {
   allora: {
@@ -25,12 +27,6 @@ type SignalData = {
   fetchedAt: number;
 };
 
-// On-chain weights fetched from NexusWeightOracle (or defaults)
-type Weights = {
-  alloraBps: number;
-  nansenBps: number;
-  elfaBps: number;
-};
 
 function directionBadge(dir: string) {
   if (dir === "bullish") return <Badge variant="success">BULLISH</Badge>;
@@ -58,9 +54,11 @@ function WeightBar({ label, bps, color }: { label: string; bps: number; color: s
 
 export function SignalPanel() {
   const [signals, setSignals] = useState<SignalData | null>(null);
-  const [weights] = useState<Weights>({ alloraBps: 4200, nansenBps: 3100, elfaBps: 2700 });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Live oracle weights from NexusWeightOracle; shows "not deployed" state when blank
+  const { weights, isDeployed: oracleDeployed } = useWeightOracle(NEXUS_AGENT_ID);
 
   async function fetchSignals() {
     setLoading(true);
@@ -195,12 +193,24 @@ export function SignalPanel() {
 
         <div className="border-t border-white/5" />
 
-        {/* Signal Weights */}
+        {/* Signal Weights — live from NexusWeightOracle */}
         <div className="space-y-2.5">
-          <p className="text-xs text-gray-500 uppercase tracking-wider">Oracle Weights</p>
+          <div className="flex items-center justify-between">
+            <p className="text-xs text-gray-500 uppercase tracking-wider">Oracle Weights</p>
+            {oracleDeployed ? (
+              <span className="text-xs text-green-500">live on-chain</span>
+            ) : (
+              <span className="text-xs text-yellow-600">contracts not deployed</span>
+            )}
+          </div>
           <WeightBar label="Allora" bps={weights.alloraBps} color="text-blue-400" />
           <WeightBar label="Nansen" bps={weights.nansenBps} color="text-violet-400" />
           <WeightBar label="Elfa" bps={weights.elfaBps} color="text-cyan-400" />
+          {!oracleDeployed && (
+            <p className="text-xs text-gray-600">
+              Showing equal-weight defaults. Deploy contracts and set NEXT_PUBLIC_WEIGHT_ORACLE_ADDRESS to see live weights.
+            </p>
+          )}
         </div>
       </CardContent>
     </Card>
