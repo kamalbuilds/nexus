@@ -10,7 +10,16 @@
     "RiskRouter": "0x614dfAcB3a5A171B5B88C0770810dFE488C53cfe",
     "ReputationHelper": "0x6665C6D68557c610CeCd75e4954D2F6D4b60534F",
     "NexusWeightOracle": "0x1Ea02AB8D835D74062BD10cC8CeF2678ceA401fC",
-    "NexusLeaderboard": "0xEe17336ff8B60Fc5C9EBbD8E5513C6B3f0D9809A"
+    "NexusLeaderboard": "0xEe17336ff8B60Fc5C9EBbD8E5513C6B3f0D9809A",
+    "VerifierConsensus": "0x65cfa1a87298af21a6f9aaa47e2bd56b72c8dd20"
+  },
+  "verifierConsensus": {
+    "deployBlock": 39939462,
+    "minBondWei": "20000000000000000",
+    "supermajorityBps": 6600,
+    "minVoters": 3,
+    "slashBps": 2000,
+    "deployTx": "0x3d7460d65de8b425d040a66065cbdec11062e1f1aa9faedab86324322bd1fe19"
   },
   "registries": {
     "IdentityRegistry": "0x8004A818BFB912233c491871b3d84c89A494BD9e",

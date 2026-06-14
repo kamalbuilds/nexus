@@ -28,3 +28,4 @@ lib/openzeppelin*
 !web/lib/
 node_modules/
 out/
+.gstack/
