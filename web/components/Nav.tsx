@@ -10,6 +10,7 @@ const NAV_ITEMS = [
   { href: "/dashboard", label: "Dashboard" },
   { href: "/debate", label: "Live Debate" },
   { href: "/leaderboard", label: "Leaderboard" },
+  { href: "/verifiers", label: "Verifier Swarm" },
   { href: "/proof", label: "Proof Explorer" },
 ];
 

@@ -34,7 +34,7 @@ import type { TradeIntent, CommitRecord } from "../types/index.js";
 import { randomSalt } from "../utils/encoding.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const ABIS_DIR = join(__dirname, "../../../../contracts/abis");
+const ABIS_DIR = join(__dirname, "../../../contracts/abis");
 
 function loadAbi(name: string): readonly unknown[] {
   const filePath = join(ABIS_DIR, `${name}.json`);

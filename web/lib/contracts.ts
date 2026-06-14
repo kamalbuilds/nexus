@@ -51,7 +51,13 @@ export const NEXUS_ADDRESSES = {
   leaderboard: (process.env.NEXT_PUBLIC_LEADERBOARD_ADDRESS ?? undefined) as `0x${string}` | undefined,
   weightOracle: (process.env.NEXT_PUBLIC_WEIGHT_ORACLE_ADDRESS ?? undefined) as `0x${string}` | undefined,
   reputationHelper: (process.env.NEXT_PUBLIC_REPUTATION_HELPER_ADDRESS ?? undefined) as `0x${string}` | undefined,
+  verifierConsensus: (process.env.NEXT_PUBLIC_VERIFIER_CONSENSUS_ADDRESS ?? undefined) as `0x${string}` | undefined,
 };
+
+// Block where VerifierConsensus was deployed (bounded getLogs start, never block 0).
+export const VERIFIER_DEPLOY_BLOCK = BigInt(
+  process.env.NEXT_PUBLIC_VERIFIER_DEPLOY_BLOCK ?? "0"
+);
 
 export const NEXUS_AGENT_ID = BigInt(process.env.NEXT_PUBLIC_NEXUS_AGENT_ID ?? "0");
 
@@ -456,3 +462,195 @@ export const DEPLOY_BLOCK = BigInt(
 
 // Max blocks to scan per getLogs call (bounded per anti-AI-slop rules)
 export const MAX_BLOCKS_PER_SCAN = BigInt(10_000);
+
+// ─── VerifierConsensus ABI (staked ERC-8004 verifier swarm) ──────────────────
+// Reads + events for the multi-agent consensus + slashing mechanic.
+
+export const VERIFIER_CONSENSUS_ABI = [
+  {
+    type: "function",
+    name: "roundCount",
+    inputs: [],
+    outputs: [{ name: "", type: "uint256" }],
+    stateMutability: "view",
+  },
+  {
+    type: "function",
+    name: "supermajorityBps",
+    inputs: [],
+    outputs: [{ name: "", type: "uint32" }],
+    stateMutability: "view",
+  },
+  {
+    type: "function",
+    name: "minVoters",
+    inputs: [],
+    outputs: [{ name: "", type: "uint32" }],
+    stateMutability: "view",
+  },
+  {
+    type: "function",
+    name: "minBond",
+    inputs: [],
+    outputs: [{ name: "", type: "uint256" }],
+    stateMutability: "view",
+  },
+  {
+    type: "function",
+    name: "slashBps",
+    inputs: [],
+    outputs: [{ name: "", type: "uint32" }],
+    stateMutability: "view",
+  },
+  {
+    type: "function",
+    name: "getRound",
+    inputs: [{ name: "roundId", type: "uint256" }],
+    outputs: [
+      {
+        name: "",
+        type: "tuple",
+        components: [
+          { name: "tradeAgentId", type: "uint256" },
+          { name: "commitHash", type: "bytes32" },
+          { name: "intentHash", type: "bytes32" },
+          { name: "seq", type: "uint64" },
+          { name: "openedAt", type: "uint64" },
+          { name: "deadline", type: "uint64" },
+          { name: "opener", type: "address" },
+          { name: "approvals", type: "uint32" },
+          { name: "rejections", type: "uint32" },
+          { name: "status", type: "uint8" },
+          { name: "settled", type: "bool" },
+        ],
+      },
+    ],
+    stateMutability: "view",
+  },
+  {
+    type: "function",
+    name: "getVotes",
+    inputs: [{ name: "roundId", type: "uint256" }],
+    outputs: [
+      {
+        name: "",
+        type: "tuple[]",
+        components: [
+          { name: "verifierAgentId", type: "uint256" },
+          { name: "verifier", type: "address" },
+          { name: "approve", type: "bool" },
+          { name: "rationaleHash", type: "bytes32" },
+        ],
+      },
+    ],
+    stateMutability: "view",
+  },
+  {
+    type: "function",
+    name: "getVerifier",
+    inputs: [{ name: "verifier", type: "address" }],
+    outputs: [
+      {
+        name: "",
+        type: "tuple",
+        components: [
+          { name: "agentId", type: "uint256" },
+          { name: "bond", type: "uint256" },
+          { name: "active", type: "bool" },
+          { name: "correctVotes", type: "uint64" },
+          { name: "wrongVotes", type: "uint64" },
+        ],
+      },
+    ],
+    stateMutability: "view",
+  },
+  {
+    type: "function",
+    name: "verifierByAgentId",
+    inputs: [{ name: "agentId", type: "uint256" }],
+    outputs: [{ name: "", type: "address" }],
+    stateMutability: "view",
+  },
+  {
+    type: "function",
+    name: "isTradeApproved",
+    inputs: [{ name: "commitHash", type: "bytes32" }],
+    outputs: [{ name: "", type: "bool" }],
+    stateMutability: "view",
+  },
+  {
+    type: "event",
+    name: "RoundOpened",
+    inputs: [
+      { name: "roundId", type: "uint256", indexed: true },
+      { name: "tradeAgentId", type: "uint256", indexed: true },
+      { name: "commitHash", type: "bytes32", indexed: true },
+      { name: "intentHash", type: "bytes32", indexed: false },
+      { name: "seq", type: "uint64", indexed: false },
+      { name: "deadline", type: "uint64", indexed: false },
+      { name: "opener", type: "address", indexed: false },
+    ],
+    anonymous: false,
+  },
+  {
+    type: "event",
+    name: "VoteCast",
+    inputs: [
+      { name: "roundId", type: "uint256", indexed: true },
+      { name: "verifierAgentId", type: "uint256", indexed: true },
+      { name: "verifier", type: "address", indexed: true },
+      { name: "approve", type: "bool", indexed: false },
+      { name: "rationaleHash", type: "bytes32", indexed: false },
+    ],
+    anonymous: false,
+  },
+  {
+    type: "event",
+    name: "RoundFinalized",
+    inputs: [
+      { name: "roundId", type: "uint256", indexed: true },
+      { name: "commitHash", type: "bytes32", indexed: true },
+      { name: "approved", type: "bool", indexed: false },
+      { name: "approvals", type: "uint32", indexed: false },
+      { name: "rejections", type: "uint32", indexed: false },
+    ],
+    anonymous: false,
+  },
+  {
+    type: "event",
+    name: "RoundSettled",
+    inputs: [
+      { name: "roundId", type: "uint256", indexed: true },
+      { name: "commitHash", type: "bytes32", indexed: true },
+      { name: "realizedProfitable", type: "bool", indexed: false },
+      { name: "totalSlashed", type: "uint256", indexed: false },
+    ],
+    anonymous: false,
+  },
+  {
+    type: "event",
+    name: "VerifierSlashed",
+    inputs: [
+      { name: "roundId", type: "uint256", indexed: true },
+      { name: "verifierAgentId", type: "uint256", indexed: true },
+      { name: "verifier", type: "address", indexed: true },
+      { name: "amount", type: "uint256", indexed: false },
+      { name: "feedbackHash", type: "bytes32", indexed: false },
+    ],
+    anonymous: false,
+  },
+  {
+    type: "event",
+    name: "VerifierRewarded",
+    inputs: [
+      { name: "roundId", type: "uint256", indexed: true },
+      { name: "verifierAgentId", type: "uint256", indexed: true },
+      { name: "verifier", type: "address", indexed: true },
+      { name: "feedbackHash", type: "bytes32", indexed: false },
+    ],
+    anonymous: false,
+  },
+] as const;
+
+// Round status enum mirror (VerifierConsensus.RoundStatus).
+export const ROUND_STATUS = ["Open", "Approved", "Rejected", "Settled"] as const;
