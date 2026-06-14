@@ -298,11 +298,8 @@ cd web && npm run type-check
 - Events logged for all important state changes
 - Tested via Foundry fork tests before mainnet
 
-## Git Workflow
 
-### Commit Early, Commit Often
 
-```bash
 # After changes to contracts
 git add contracts/src/*.sol
 git commit -m "feat(contracts): implement NexusRouter for DEX abstraction"
