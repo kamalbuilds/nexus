@@ -26,8 +26,8 @@ export const config = {
     apiKey: () => requireEnv("OPENROUTER_API_KEY"),
     baseUrl: "https://openrouter.ai/api/v1",
     models: {
-      referee: "meta-llama/llama-3.3-70b-instruct:free",      // Debate synthesis
-      analyst: "meta-llama/llama-3.3-70b-instruct:free",     // Fast Bull/Bear analysis
+      referee: "openai/gpt-4o-mini",      // Debate synthesis
+      analyst: "openai/gpt-4o-mini",     // Fast Bull/Bear analysis
     },
     siteUrl: optionalEnv("OPENROUTER_SITE_URL", "https://nexus.trading"),
     siteName: "NEXUS Trading Agent",

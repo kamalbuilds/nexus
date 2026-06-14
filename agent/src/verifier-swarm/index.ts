@@ -425,7 +425,7 @@ const llm = new OpenAI({
 });
 
 const VERIFIER_MODEL =
-  process.env.OPENROUTER_TEST_MODEL ?? "meta-llama/llama-3.3-70b-instruct:free";
+  process.env.OPENROUTER_TEST_MODEL ?? "openai/gpt-4o-mini";
 
 /**
  * Ask a free LLM to write a one-line rationale for the verifier's verdict. Degrades to a

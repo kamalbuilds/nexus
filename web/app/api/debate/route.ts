@@ -4,7 +4,7 @@
  * Referee synthesizes conviction score.
  *
  * Uses OpenRouter (model-agnostic, OPENROUTER_API_KEY).
- * Default models: Bull/Bear = meta-llama/llama-3.3-70b-instruct:free, Referee = meta-llama/llama-3.3-70b-instruct:free
+ * Default models: Bull/Bear = openai/gpt-4o-mini, Referee = openai/gpt-4o-mini
  */
 
 import { NextRequest, NextResponse } from "next/server";
@@ -12,9 +12,9 @@ import { NextRequest, NextResponse } from "next/server";
 const OPENROUTER_BASE = "https://openrouter.ai/api/v1";
 const OPENROUTER_API_KEY = process.env.OPENROUTER_API_KEY ?? "";
 
-const BULL_MODEL = process.env.DEBATE_BULL_MODEL ?? "meta-llama/llama-3.3-70b-instruct:free";
-const BEAR_MODEL = process.env.DEBATE_BEAR_MODEL ?? "meta-llama/llama-3.3-70b-instruct:free";
-const REFEREE_MODEL = process.env.DEBATE_REFEREE_MODEL ?? "meta-llama/llama-3.3-70b-instruct:free";
+const BULL_MODEL = process.env.DEBATE_BULL_MODEL ?? "openai/gpt-4o-mini";
+const BEAR_MODEL = process.env.DEBATE_BEAR_MODEL ?? "openai/gpt-4o-mini";
+const REFEREE_MODEL = process.env.DEBATE_REFEREE_MODEL ?? "openai/gpt-4o-mini";
 
 async function callLLM(
   model: string,
