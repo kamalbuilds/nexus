@@ -11,18 +11,29 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        // NEXUS brand palette
+        // NEXUS terminal palette — single amber accent
         nexus: {
-          blue: "#3b82f6",
-          violet: "#8b5cf6",
-          cyan: "#06b6d4",
+          bg: "#070a0f",
+          surface: "#0d1117",
+          border: "#1a2332",
+          accent: "#f59e0b",
+          "accent-dim": "#92400e",
+          fg: "#e2e8f0",
+          muted: "#64748b",
+          success: "#10b981",
+          danger: "#ef4444",
+          warn: "#f59e0b",
         },
       },
       backgroundImage: {
         "gradient-radial": "radial-gradient(var(--tw-gradient-stops))",
       },
       fontFamily: {
+        sans: ["Inter", "ui-sans-serif", "system-ui", "sans-serif"],
         mono: ["JetBrains Mono", "Fira Code", "ui-monospace", "monospace"],
+      },
+      borderColor: {
+        DEFAULT: "#1a2332",
       },
     },
   },

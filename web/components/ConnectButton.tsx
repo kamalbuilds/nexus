@@ -4,7 +4,6 @@ import { useAccount, useConnect, useDisconnect, useChainId, useSwitchChain } fro
 import { injected } from "wagmi/connectors";
 import { shortHex, mantlescanAddr } from "@/lib/utils";
 import { Button } from "./ui/button";
-import { Badge } from "./ui/badge";
 
 const MANTLE_SEPOLIA_ID = 5003;
 
@@ -30,7 +29,7 @@ export function ConnectButton() {
   }
 
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex items-center gap-3">
       {!isCorrectChain && (
         <Button
           variant="danger"
@@ -41,16 +40,16 @@ export function ConnectButton() {
         </Button>
       )}
       {isCorrectChain && (
-        <Badge variant="success">
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-          Mantle Sepolia
-        </Badge>
+        <div className="flex items-center gap-1.5 text-[10px] font-mono text-emerald-500">
+          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+          SEPOLIA
+        </div>
       )}
       <a
         href={mantlescanAddr(address!, chainId)}
         target="_blank"
         rel="noopener noreferrer"
-        className="font-mono text-xs text-gray-400 hover:text-gray-200 transition-colors"
+        className="font-mono text-[11px] text-[#64748b] hover:text-[#94a3b8] transition-colors tabular-nums"
       >
         {shortHex(address!)}
       </a>

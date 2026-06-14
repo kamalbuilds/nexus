@@ -27,24 +27,23 @@ type SignalData = {
   fetchedAt: number;
 };
 
-
 function directionBadge(dir: string) {
-  if (dir === "bullish") return <Badge variant="success">BULLISH</Badge>;
-  if (dir === "bearish") return <Badge variant="danger">BEARISH</Badge>;
+  if (dir === "bullish") return <Badge variant="success">BULL</Badge>;
+  if (dir === "bearish") return <Badge variant="danger">BEAR</Badge>;
   return <Badge variant="muted">NEUTRAL</Badge>;
 }
 
-function WeightBar({ label, bps, color }: { label: string; bps: number; color: string }) {
+function WeightBar({ label, bps }: { label: string; bps: number }) {
   const pct = bps / 100;
   return (
     <div>
-      <div className="flex justify-between text-xs mb-1">
-        <span className="text-gray-400">{label}</span>
-        <span className={color}>{pct.toFixed(0)}%</span>
+      <div className="flex justify-between text-[10px] mb-1">
+        <span className="font-mono text-[#64748b] uppercase tracking-wider">{label}</span>
+        <span className="font-mono text-amber-500 tabular-nums">{pct.toFixed(0)}%</span>
       </div>
-      <div className="h-1.5 bg-gray-800 rounded-full overflow-hidden">
+      <div className="h-px bg-[#1a2332] rounded-full overflow-hidden">
         <div
-          className={`h-full rounded-full transition-all duration-700 ${color.replace("text-", "bg-")}`}
+          className="h-full bg-amber-500 rounded-full transition-all duration-700"
           style={{ width: `${pct}%` }}
         />
       </div>
@@ -57,7 +56,6 @@ export function SignalPanel() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Live oracle weights from NexusWeightOracle; shows "not deployed" state when blank
   const { weights, isDeployed: oracleDeployed } = useWeightOracle(NEXUS_AGENT_ID);
 
   async function fetchSignals() {
@@ -89,67 +87,67 @@ export function SignalPanel() {
           <CardTitle>Signal Fusion</CardTitle>
           <div className="flex items-center gap-2">
             {loading && (
-              <span className="text-xs text-gray-500 animate-pulse">Refreshing...</span>
+              <span className="text-[10px] font-mono text-[#334155] animate-pulse">syncing</span>
             )}
-            {signals && (
-              <span className="text-xs text-gray-600">
-                {new Date(signals.fetchedAt).toLocaleTimeString()}
+            {signals && !loading && (
+              <span className="text-[10px] font-mono text-[#334155]">
+                {new Date(signals.fetchedAt).toLocaleTimeString("en-US", { hour12: false })}
               </span>
             )}
           </div>
         </div>
       </CardHeader>
-      <CardContent className="space-y-5">
+      <CardContent className="space-y-4 py-4">
         {error && (
-          <p className="text-xs text-red-400">{error}</p>
+          <p className="text-[11px] font-mono text-red-400">{error}</p>
         )}
 
         {/* Allora */}
-        <div className="space-y-2">
+        <div className="space-y-1.5">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm font-medium text-gray-200">Allora Network</p>
-              <p className="text-xs text-gray-500">Price ML inference (BTC/ETH)</p>
+              <p className="text-[11px] font-mono text-[#94a3b8]">ALLORA</p>
+              <p className="text-[10px] text-[#334155]">price ML inference</p>
             </div>
-            {signals ? directionBadge(signals.allora.direction) : <Badge variant="muted">—</Badge>}
+            {signals ? directionBadge(signals.allora.direction) : <Badge variant="muted">--</Badge>}
           </div>
           {signals?.allora.btcInference !== null && (
-            <div className="font-mono text-xs text-gray-500 grid grid-cols-2 gap-2">
-              <span>BTC: {signals?.allora.btcInference?.toFixed(4)}</span>
-              <span>ETH: {signals?.allora.ethInference?.toFixed(4) ?? "—"}</span>
+            <div className="font-mono text-[10px] text-[#64748b] grid grid-cols-2 gap-2 tabular-nums">
+              <span>BTC {signals?.allora.btcInference?.toFixed(4)}</span>
+              <span>ETH {signals?.allora.ethInference?.toFixed(4) ?? "--"}</span>
             </div>
           )}
         </div>
 
-        <div className="border-t border-white/5" />
+        <div className="border-t border-[#1a2332]" />
 
         {/* Nansen */}
         <div className="flex items-center justify-between">
           <div>
-            <p className="text-sm font-medium text-gray-200">Nansen Smart Money</p>
-            <p className="text-xs text-gray-500">
+            <p className="text-[11px] font-mono text-[#94a3b8]">NANSEN</p>
+            <p className="text-[10px] text-[#334155] tabular-nums">
               {signals?.nansen.netFlow24h !== null
-                ? `24h netflow: $${signals?.nansen.netFlow24h?.toLocaleString()}`
-                : "Mantle chain netflow"}
+                ? `24h flow $${signals?.nansen.netFlow24h?.toLocaleString()}`
+                : "smart money flow"}
             </p>
           </div>
           {signals ? (
             <Badge variant={signals.nansen.smartMoneyBuying ? "success" : "danger"}>
-              {signals.nansen.smartMoneyBuying ? "BUYING" : "SELLING"}
+              {signals.nansen.smartMoneyBuying ? "BUY" : "SELL"}
             </Badge>
           ) : (
-            <Badge variant="muted">—</Badge>
+            <Badge variant="muted">--</Badge>
           )}
         </div>
 
-        <div className="border-t border-white/5" />
+        <div className="border-t border-[#1a2332]" />
 
         {/* Elfa */}
         <div className="flex items-center justify-between">
           <div>
-            <p className="text-sm font-medium text-gray-200">Elfa Narratives</p>
-            <p className="text-xs text-gray-500 max-w-[180px] truncate">
-              {signals?.elfa.topNarrative ?? "4h trending narratives"}
+            <p className="text-[11px] font-mono text-[#94a3b8]">ELFA</p>
+            <p className="text-[10px] text-[#334155] max-w-[160px] truncate">
+              {signals?.elfa.topNarrative ?? "4h narrative scan"}
             </p>
           </div>
           {signals ? (
@@ -165,50 +163,52 @@ export function SignalPanel() {
               {signals.elfa.sentiment.toUpperCase()}
             </Badge>
           ) : (
-            <Badge variant="muted">—</Badge>
+            <Badge variant="muted">--</Badge>
           )}
         </div>
 
-        <div className="border-t border-white/5" />
+        <div className="border-t border-[#1a2332]" />
 
         {/* MEV Shield */}
         <div className="flex items-center justify-between">
           <div>
-            <p className="text-sm font-medium text-gray-200">Silicon DNA MEV Shield</p>
-            <p className="text-xs text-gray-500">
-              arb_revert_ratio:{" "}
+            <p className="text-[11px] font-mono text-[#94a3b8]">MEV SHIELD</p>
+            <p className="text-[10px] text-[#334155] tabular-nums">
+              arb_revert{" "}
               {signals?.mevShield.arbRevertRatio !== null
                 ? `${((signals?.mevShield.arbRevertRatio ?? 0) * 100).toFixed(1)}%`
-                : "—"}
+                : "--"}
             </p>
           </div>
           {signals ? (
             <Badge variant={signals.mevShield.mevStress ? "danger" : "success"}>
-              {signals.mevShield.mevStress ? "HIGH STRESS" : "NORMAL"}
+              {signals.mevShield.mevStress ? "HIGH" : "NORMAL"}
             </Badge>
           ) : (
-            <Badge variant="muted">—</Badge>
+            <Badge variant="muted">--</Badge>
           )}
         </div>
 
-        <div className="border-t border-white/5" />
+        <div className="border-t border-[#1a2332]" />
 
-        {/* Signal Weights — live from NexusWeightOracle */}
+        {/* Oracle Weights */}
         <div className="space-y-2.5">
           <div className="flex items-center justify-between">
-            <p className="text-xs text-gray-500 uppercase tracking-wider">Oracle Weights</p>
+            <p className="text-[10px] font-mono text-[#334155] uppercase tracking-wider">
+              Oracle Weights
+            </p>
             {oracleDeployed ? (
-              <span className="text-xs text-green-500">live on-chain</span>
+              <span className="text-[10px] font-mono text-emerald-500">on-chain</span>
             ) : (
-              <span className="text-xs text-yellow-600">contracts not deployed</span>
+              <span className="text-[10px] font-mono text-[#334155]">default</span>
             )}
           </div>
-          <WeightBar label="Allora" bps={weights.alloraBps} color="text-blue-400" />
-          <WeightBar label="Nansen" bps={weights.nansenBps} color="text-violet-400" />
-          <WeightBar label="Elfa" bps={weights.elfaBps} color="text-cyan-400" />
+          <WeightBar label="Allora" bps={weights.alloraBps} />
+          <WeightBar label="Nansen" bps={weights.nansenBps} />
+          <WeightBar label="Elfa" bps={weights.elfaBps} />
           {!oracleDeployed && (
-            <p className="text-xs text-gray-600">
-              Showing equal-weight defaults. Deploy contracts and set NEXT_PUBLIC_WEIGHT_ORACLE_ADDRESS to see live weights.
+            <p className="text-[10px] font-mono text-[#334155]">
+              Equal-weight defaults. Set NEXT_PUBLIC_WEIGHT_ORACLE_ADDRESS for live weights.
             </p>
           )}
         </div>

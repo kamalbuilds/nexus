@@ -136,28 +136,33 @@ export default function ProofExplorerPage() {
   }
 
   return (
-    <div className="max-w-3xl mx-auto px-6 py-8">
-      <div className="mb-8">
-        <h1 className="text-2xl font-bold text-gray-100">Proof Explorer</h1>
-        <p className="text-sm text-gray-500 mt-1">
-          Resolve any commitHash to its full decision provenance trail on Mantle Sepolia
+    <div className="max-w-3xl mx-auto px-6 py-10">
+      <div className="mb-10">
+        <h1 className="text-6xl font-semibold tracking-tight text-[#e2e8f0] leading-none mb-3">
+          Proof Explorer
+        </h1>
+        <p className="text-[#64748b] text-sm leading-relaxed max-w-xl">
+          Resolve any commitHash to its full decision provenance trail on Mantle Sepolia.
+          Cryptographically proves the decision was locked before execution.
         </p>
       </div>
 
       {!hasContract && (
-        <div className="mb-6 p-4 bg-yellow-900/20 border border-yellow-800/40 rounded-xl">
-          <p className="text-sm text-yellow-400">Decision log contract not deployed</p>
-          <p className="text-xs text-gray-500 mt-1">
-            Set NEXT_PUBLIC_DECISION_LOG_ADDRESS to enable proof lookups
+        <div className="mb-8 p-4 bg-amber-950/20 border border-amber-900/30 rounded-xl">
+          <p className="text-[11px] font-mono text-amber-400">
+            NEXT_PUBLIC_DECISION_LOG_ADDRESS not set
+          </p>
+          <p className="text-[10px] font-mono text-[#334155] mt-1">
+            Deploy DecisionLog and set the env var to enable proof lookups.
           </p>
         </div>
       )}
 
       <Card className="mb-6">
-        <CardContent className="pt-6">
+        <CardContent className="pt-5">
           <div className="space-y-4">
             <div>
-              <label className="text-xs text-gray-400 mb-1.5 block">
+              <label className="text-[10px] font-mono text-[#334155] uppercase tracking-wider mb-2 block">
                 Commit Hash (0x...)
               </label>
               <input
@@ -165,19 +170,19 @@ export default function ProofExplorerPage() {
                 value={commitHash}
                 onChange={(e) => setCommitHash(e.target.value.trim())}
                 placeholder="0xabc123..."
-                className="w-full bg-gray-800 border border-gray-700 rounded-lg px-4 py-2.5 text-sm font-mono text-gray-200 placeholder-gray-600 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/50"
+                className="w-full bg-[#070a0f] border border-[#1a2332] rounded-lg px-4 py-2.5 text-[12px] font-mono text-[#94a3b8] placeholder-[#334155] focus:outline-none focus:border-amber-500/50 focus:ring-1 focus:ring-amber-500/20 transition-colors"
               />
             </div>
             <div>
-              <label className="text-xs text-gray-400 mb-1.5 block">
-                Agent ID (optional — leave blank to search all agents)
+              <label className="text-[10px] font-mono text-[#334155] uppercase tracking-wider mb-2 block">
+                Agent ID (optional)
               </label>
               <input
                 type="number"
                 value={agentIdInput}
                 onChange={(e) => setAgentIdInput(e.target.value.trim())}
-                placeholder="e.g. 1"
-                className="w-full bg-gray-800 border border-gray-700 rounded-lg px-4 py-2.5 text-sm font-mono text-gray-200 placeholder-gray-600 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/50"
+                placeholder="1"
+                className="w-full bg-[#070a0f] border border-[#1a2332] rounded-lg px-4 py-2.5 text-[12px] font-mono text-[#94a3b8] placeholder-[#334155] focus:outline-none focus:border-amber-500/50 focus:ring-1 focus:ring-amber-500/20 transition-colors"
               />
             </div>
             <Button
@@ -207,12 +212,11 @@ export default function ProofExplorerPage() {
           <CardContent className="space-y-6">
             {!result.found && (
               <div>
-                <p className="text-sm text-gray-500">
-                  {result.error ?? "No commitment found for this hash in the scanned block range."}
+                <p className="text-[11px] font-mono text-[#64748b]">
+                  {result.error ?? "No commitment found in the scanned block range."}
                 </p>
-                <p className="text-xs text-gray-600 mt-2">
-                  Scanning up to {MAX_BLOCKS_PER_SCAN.toString()} blocks from deploy block.
-                  If the event is older, it may be outside the scan window.
+                <p className="text-[10px] font-mono text-[#334155] mt-2 tabular-nums">
+                  Scanned up to {MAX_BLOCKS_PER_SCAN.toString()} blocks from deploy block.
                 </p>
               </div>
             )}
@@ -222,17 +226,19 @@ export default function ProofExplorerPage() {
                 {/* Commit phase */}
                 <div>
                   <div className="flex items-center gap-2 mb-3">
-                    <div className="w-2 h-2 rounded-full bg-blue-500" />
-                    <p className="text-sm font-semibold text-gray-200">Phase 1: Commitment</p>
+                    <div className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                    <p className="text-[11px] font-mono font-semibold text-[#e2e8f0]">
+                      Phase 1: Commitment
+                    </p>
                     <Badge variant="default">Anchored</Badge>
                   </div>
-                  <div className="ml-5 pl-4 border-l border-white/10 space-y-2 text-xs">
-                    <Row label="Agent ID" value={`#${result.agentId?.toString()}`} />
-                    <Row label="Sequence" value={`#${result.seq?.toString()}`} />
-                    <Row label="Block" value={result.commitBlockNumber?.toString()} />
-                    <Row label="Timestamp" value={formatTs(result.commitTimestamp ?? 0n)} />
+                  <div className="ml-4 pl-4 border-l border-[#1a2332] space-y-2">
+                    <ProofRow label="Agent ID" value={`#${result.agentId?.toString()}`} />
+                    <ProofRow label="Sequence" value={`#${result.seq?.toString()}`} />
+                    <ProofRow label="Block" value={result.commitBlockNumber?.toString()} />
+                    <ProofRow label="Timestamp" value={formatTs(result.commitTimestamp ?? 0n)} />
                     {result.commitTxHash && (
-                      <Row
+                      <ProofRow
                         label="Tx"
                         value={shortHex(result.commitTxHash)}
                         href={mantlescanTx(result.commitTxHash)}
@@ -245,28 +251,30 @@ export default function ProofExplorerPage() {
                 <div>
                   <div className="flex items-center gap-2 mb-3">
                     <div
-                      className={`w-2 h-2 rounded-full ${
-                        result.isRevealed ? "bg-emerald-500" : "bg-gray-600"
+                      className={`w-1.5 h-1.5 rounded-full ${
+                        result.isRevealed ? "bg-emerald-500" : "bg-[#1a2332]"
                       }`}
                     />
-                    <p className="text-sm font-semibold text-gray-200">Phase 2: Reveal</p>
+                    <p className="text-[11px] font-mono font-semibold text-[#e2e8f0]">
+                      Phase 2: Reveal
+                    </p>
                     <Badge variant={result.isRevealed ? "success" : "muted"}>
                       {result.isRevealed ? "Complete" : "Pending"}
                     </Badge>
                   </div>
                   {result.isRevealed ? (
-                    <div className="ml-5 pl-4 border-l border-white/10 space-y-2 text-xs">
-                      <Row label="Block" value={result.revealBlockNumber?.toString()} />
-                      <Row label="Timestamp" value={formatTs(result.revealTimestamp ?? 0n)} />
-                      <Row
-                        label="Holding Time"
+                    <div className="ml-4 pl-4 border-l border-[#1a2332] space-y-2">
+                      <ProofRow label="Block" value={result.revealBlockNumber?.toString()} />
+                      <ProofRow label="Timestamp" value={formatTs(result.revealTimestamp ?? 0n)} />
+                      <ProofRow
+                        label="Holding"
                         value={`${result.holdingBlocks?.toString()} blocks`}
                       />
                       {result.realizedPnlBps !== undefined && (
-                        <div className="flex justify-between">
-                          <span className="text-gray-500">Realized PnL</span>
+                        <div className="flex justify-between items-center">
+                          <span className="text-[10px] font-mono text-[#334155]">Realized PnL</span>
                           <span
-                            className={`font-mono font-bold ${pnlColor(
+                            className={`text-[11px] font-mono font-semibold tabular-nums ${pnlColor(
                               result.realizedPnlBps
                             )}`}
                           >
@@ -275,46 +283,48 @@ export default function ProofExplorerPage() {
                         </div>
                       )}
                       {result.revealTxHash && (
-                        <Row
+                        <ProofRow
                           label="Reveal Tx"
                           value={shortHex(result.revealTxHash)}
                           href={mantlescanTx(result.revealTxHash)}
                         />
                       )}
                       {result.exitTxHash && result.exitTxHash !== "0x" + "0".repeat(64) && (
-                        <Row
-                          label="Exit Tx Hash"
+                        <ProofRow
+                          label="Exit Tx"
                           value={shortHex(result.exitTxHash as string)}
                         />
                       )}
                     </div>
                   ) : (
-                    <p className="ml-5 pl-4 text-xs text-gray-500 border-l border-white/10">
-                      Awaiting reveal — agent has not yet called revealDecision()
+                    <p className="ml-4 pl-4 text-[10px] font-mono text-[#334155] border-l border-[#1a2332]">
+                      Awaiting reveal. Agent has not yet called revealDecision().
                     </p>
                   )}
                 </div>
 
                 {/* Verification summary */}
-                <div className="p-4 bg-gray-950/60 rounded-xl border border-white/5 text-xs space-y-2">
-                  <p className="text-gray-400 font-medium">Cryptographic Verification</p>
-                  <p className="text-gray-500">
-                    The commitment at block{" "}
-                    <span className="font-mono text-gray-300">
+                <div className="p-3.5 bg-[#070a0f] rounded-xl border border-[#1a2332] space-y-2">
+                  <p className="text-[10px] font-mono text-[#64748b] uppercase tracking-wider">
+                    Cryptographic Verification
+                  </p>
+                  <p className="text-[11px] font-mono text-[#64748b] leading-relaxed">
+                    Commitment at block{" "}
+                    <span className="text-[#94a3b8] tabular-nums">
                       {result.commitBlockNumber?.toString()}
                     </span>{" "}
                     precedes{" "}
                     {result.isRevealed ? (
                       <>
-                        the exit at block{" "}
-                        <span className="font-mono text-gray-300">
+                        exit at block{" "}
+                        <span className="text-[#94a3b8] tabular-nums">
                           {result.revealBlockNumber?.toString()}
                         </span>{" "}
                         by{" "}
-                        <span className="font-mono text-emerald-400">
+                        <span className="text-amber-500 tabular-nums">
                           {result.holdingBlocks?.toString()} blocks
                         </span>
-                        . The decision was locked before the outcome.
+                        . Decision was locked before outcome.
                       </>
                     ) : (
                       "execution. Awaiting reveal to complete proof."
@@ -330,7 +340,7 @@ export default function ProofExplorerPage() {
   );
 }
 
-function Row({
+function ProofRow({
   label,
   value,
   href,
@@ -341,18 +351,18 @@ function Row({
 }) {
   return (
     <div className="flex justify-between items-center gap-4">
-      <span className="text-gray-500">{label}</span>
+      <span className="text-[10px] font-mono text-[#334155]">{label}</span>
       {href ? (
         <a
           href={href}
           target="_blank"
           rel="noopener noreferrer"
-          className="font-mono text-blue-400 hover:text-blue-300 transition-colors"
+          className="text-[11px] font-mono text-amber-500 hover:text-amber-400 transition-colors tabular-nums"
         >
           {value}
         </a>
       ) : (
-        <span className="font-mono text-gray-300">{value ?? "—"}</span>
+        <span className="text-[11px] font-mono text-[#64748b] tabular-nums">{value ?? "--"}</span>
       )}
     </div>
   );

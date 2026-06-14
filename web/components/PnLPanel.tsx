@@ -22,7 +22,6 @@ export function PnLPanel() {
 
   const hasAgent = agentId > 0n && process.env.NEXT_PUBLIC_RISK_ROUTER_ADDRESS;
 
-  // Build chart data from trade history (cumulative PnL over time)
   const chartData = tradeHistory.map((t, i) => ({
     trade: i + 1,
     cumulativeBps: Number(
@@ -35,7 +34,7 @@ export function PnLPanel() {
     <Card>
       <CardHeader>
         <div className="flex items-center justify-between">
-          <CardTitle>PnL + Trade History</CardTitle>
+          <CardTitle>PnL / Risk</CardTitle>
           <div className="flex items-center gap-2">
             {isPaused && <Badge variant="danger">PAUSED</Badge>}
             {policy?.active && !isPaused && <Badge variant="success">ACTIVE</Badge>}
@@ -44,45 +43,53 @@ export function PnLPanel() {
       </CardHeader>
       <CardContent>
         {!hasAgent && (
-          <div className="text-center py-4">
-            <p className="text-sm text-yellow-400 font-medium mb-1">RiskRouter not deployed</p>
-            <p className="text-xs text-gray-500">Set NEXT_PUBLIC_RISK_ROUTER_ADDRESS</p>
+          <div className="text-center py-6">
+            <p className="text-[11px] font-mono text-amber-500 mb-1">risk router not deployed</p>
+            <p className="text-[10px] font-mono text-[#334155]">
+              Set NEXT_PUBLIC_RISK_ROUTER_ADDRESS
+            </p>
           </div>
         )}
 
         {hasAgent && loading && (
-          <div className="space-y-3 animate-pulse">
-            <div className="h-20 bg-gray-800 rounded" />
-            <div className="h-4 bg-gray-800 rounded w-3/4" />
+          <div className="space-y-3">
+            <div className="h-16 bg-[#1a2332] rounded animate-pulse" />
+            <div className="h-3 bg-[#1a2332] rounded animate-pulse w-3/4" />
           </div>
         )}
 
         {hasAgent && error && (
-          <p className="text-xs text-red-400">{error}</p>
+          <p className="text-[11px] font-mono text-red-400">{error}</p>
         )}
 
         {hasAgent && !loading && (
           <div className="space-y-5">
-            {/* Cumulative PnL */}
+            {/* Stats grid */}
             <div className="grid grid-cols-3 gap-4">
               <div>
-                <p className="text-xs text-gray-500 mb-1">Cumulative PnL</p>
-                <p className={`font-mono text-2xl font-bold ${pnlColor(cumulativePnL)}`}>
+                <p className="text-[10px] font-mono text-[#334155] uppercase tracking-wider mb-1">
+                  Cumulative PnL
+                </p>
+                <p className={`font-mono text-xl font-semibold tabular-nums ${pnlColor(cumulativePnL)}`}>
                   {formatBps(cumulativePnL)}
                 </p>
               </div>
               <div>
-                <p className="text-xs text-gray-500 mb-1">Total Trades</p>
-                <p className="font-mono text-2xl font-bold text-gray-200">
+                <p className="text-[10px] font-mono text-[#334155] uppercase tracking-wider mb-1">
+                  Trades
+                </p>
+                <p className="font-mono text-xl font-semibold text-[#94a3b8] tabular-nums">
                   {tradeHistory.length}
                 </p>
               </div>
               <div>
-                <p className="text-xs text-gray-500 mb-1">Today</p>
-                <p className="font-mono text-2xl font-bold text-gray-200">
+                <p className="text-[10px] font-mono text-[#334155] uppercase tracking-wider mb-1">
+                  Today
+                </p>
+                <p className="font-mono text-xl font-semibold text-[#94a3b8] tabular-nums">
                   {todayTradeCount}
                   {policy && (
-                    <span className="text-sm text-gray-500">
+                    <span className="text-sm text-[#334155]">
                       /{policy.maxDailyTradeCount}
                     </span>
                   )}
@@ -92,39 +99,40 @@ export function PnLPanel() {
 
             {/* Chart */}
             {chartData.length > 1 && (
-              <div className="h-36">
+              <div className="h-32">
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={chartData}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#1f2937" />
+                    <CartesianGrid strokeDasharray="2 4" stroke="#1a2332" />
                     <XAxis
                       dataKey="trade"
-                      tick={{ fill: "#6b7280", fontSize: 10 }}
+                      tick={{ fill: "#334155", fontSize: 9, fontFamily: "monospace" }}
                       tickLine={false}
                       axisLine={false}
                     />
                     <YAxis
-                      tick={{ fill: "#6b7280", fontSize: 10 }}
+                      tick={{ fill: "#334155", fontSize: 9, fontFamily: "monospace" }}
                       tickLine={false}
                       axisLine={false}
-                      tickFormatter={(v) => `${v}bps`}
+                      tickFormatter={(v) => `${v}bp`}
                     />
                     <Tooltip
                       contentStyle={{
-                        background: "#111827",
-                        border: "1px solid #374151",
+                        background: "#0d1117",
+                        border: "1px solid #1a2332",
                         borderRadius: "8px",
-                        fontSize: "11px",
+                        fontSize: "10px",
+                        fontFamily: "monospace",
                       }}
-                      labelStyle={{ color: "#9ca3af" }}
-                      formatter={(value: number) => [`${value}bps`, "Cumulative PnL"]}
+                      labelStyle={{ color: "#64748b" }}
+                      formatter={(value: number) => [`${value}bps`, "Cumulative"]}
                     />
                     <Line
                       type="monotone"
                       dataKey="cumulativeBps"
-                      stroke="#3b82f6"
-                      strokeWidth={2}
+                      stroke="#f59e0b"
+                      strokeWidth={1.5}
                       dot={false}
-                      activeDot={{ r: 4 }}
+                      activeDot={{ r: 3, fill: "#f59e0b", stroke: "#0d1117", strokeWidth: 1.5 }}
                     />
                   </LineChart>
                 </ResponsiveContainer>
@@ -132,32 +140,22 @@ export function PnLPanel() {
             )}
 
             {chartData.length === 0 && (
-              <div className="h-24 flex items-center justify-center border border-dashed border-white/10 rounded-lg">
-                <p className="text-xs text-gray-500">No trades recorded yet</p>
+              <div className="h-20 flex items-center justify-center border border-dashed border-[#1a2332] rounded-lg">
+                <p className="text-[10px] font-mono text-[#334155]">no trades recorded</p>
               </div>
             )}
 
             {/* Risk Policy */}
             {policy && (
-              <div className="border-t border-white/5 pt-4 space-y-2">
-                <p className="text-xs text-gray-500 uppercase tracking-wider">Risk Policy</p>
-                <div className="grid grid-cols-2 gap-x-6 gap-y-2 text-xs">
-                  <div className="flex justify-between">
-                    <span className="text-gray-500">Max Position</span>
-                    <span className="text-gray-300 font-mono">${Number(policy.maxPositionUSD).toLocaleString()}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-gray-500">Max Drawdown</span>
-                    <span className="text-gray-300 font-mono">{Number(policy.maxDrawdownBps) / 100}%</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-gray-500">Min Conviction</span>
-                    <span className="text-gray-300 font-mono">{policy.minConvictionThreshold}/100</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-gray-500">Daily Limit</span>
-                    <span className="text-gray-300 font-mono">{policy.maxDailyTradeCount} trades</span>
-                  </div>
+              <div className="border-t border-[#1a2332] pt-3 space-y-2">
+                <p className="text-[10px] font-mono text-[#334155] uppercase tracking-wider">
+                  Risk Policy
+                </p>
+                <div className="grid grid-cols-2 gap-x-6 gap-y-1.5">
+                  <PolicyRow label="Max Position" value={`$${Number(policy.maxPositionUSD).toLocaleString()}`} />
+                  <PolicyRow label="Max Drawdown" value={`${Number(policy.maxDrawdownBps) / 100}%`} />
+                  <PolicyRow label="Min Conviction" value={`${policy.minConvictionThreshold}/100`} />
+                  <PolicyRow label="Daily Limit" value={`${policy.maxDailyTradeCount} trades`} />
                 </div>
               </div>
             )}
@@ -165,5 +163,14 @@ export function PnLPanel() {
         )}
       </CardContent>
     </Card>
+  );
+}
+
+function PolicyRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex justify-between items-center">
+      <span className="text-[10px] font-mono text-[#334155]">{label}</span>
+      <span className="text-[10px] font-mono text-[#64748b] tabular-nums">{value}</span>
+    </div>
   );
 }

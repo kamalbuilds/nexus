@@ -11,18 +11,19 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
 
 const variantClasses: Record<ButtonVariant, string> = {
   primary:
-    "bg-gradient-to-r from-blue-600 to-violet-600 hover:from-blue-500 hover:to-violet-500 text-white shadow-lg shadow-blue-500/20",
+    "bg-amber-500 hover:bg-amber-400 text-black font-semibold shadow-sm shadow-amber-500/20",
   secondary:
-    "bg-gray-800 hover:bg-gray-700 text-gray-200 border border-gray-700",
-  ghost: "bg-transparent hover:bg-white/8 text-gray-400 hover:text-gray-200",
+    "bg-transparent hover:bg-white/5 text-[#94a3b8] hover:text-[#e2e8f0] border border-[#1a2332] hover:border-[#2d3f52]",
+  ghost:
+    "bg-transparent hover:bg-white/5 text-[#64748b] hover:text-[#94a3b8]",
   danger:
-    "bg-red-900/30 hover:bg-red-900/50 text-red-400 border border-red-800/50",
+    "bg-red-950/40 hover:bg-red-950/60 text-red-400 border border-red-900/50",
 };
 
 const sizeClasses: Record<ButtonSize, string> = {
   sm: "px-3 py-1.5 text-xs rounded-lg",
-  md: "px-4 py-2 text-sm rounded-xl",
-  lg: "px-6 py-3 text-base rounded-xl",
+  md: "px-4 py-2 text-sm rounded-lg",
+  lg: "px-6 py-3 text-sm rounded-lg",
 };
 
 export function Button({
@@ -37,7 +38,7 @@ export function Button({
   return (
     <button
       className={cn(
-        "inline-flex items-center gap-2 font-medium transition-all duration-150 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed",
+        "inline-flex items-center gap-2 font-medium transition-all duration-150 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed",
         variantClasses[variant],
         sizeClasses[size],
         className
@@ -47,7 +48,7 @@ export function Button({
     >
       {loading && (
         <svg
-          className="w-3.5 h-3.5 animate-spin"
+          className="w-3 h-3 animate-spin shrink-0"
           fill="none"
           viewBox="0 0 24 24"
         >
